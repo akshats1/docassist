@@ -1,3 +1,5 @@
 langchain-core>=1.9,<2
 langchain-google-genai>=4.6,<5
 python-dotenv>=1.2,<2
+langchain-text-splitters>=1.2,<2
+pypdf>=7.4,<8
