@@ -5,9 +5,9 @@ Run from backend/:
     .venv/bin/python -m app.ingest tests/fixtures/sample_qc_manual.pdf --store  # also index
 """
 
-import os
 import sys
 import threading
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
@@ -17,7 +17,8 @@ from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PdfReader
 
-from app.llm import get_embeddings, repo_path
+from app.config import get_settings
+from app.llm import get_embeddings
 
 
 def load_pdf(path: str | Path) -> list[Document]:
@@ -53,10 +54,11 @@ def get_vectorstore() -> Chroma:
 @lru_cache
 def _open_vectorstore() -> Chroma:
     """Open (or create) the persistent Chroma collection, using cosine distance."""
+    settings = get_settings()
     return Chroma(
-        collection_name=os.getenv("CHROMA_COLLECTION", "docassist"),
+        collection_name=settings.chroma_collection,
         embedding_function=get_embeddings(),
-        persist_directory=str(repo_path(os.getenv("CHROMA_DIR", "data/chroma"))),
+        persist_directory=str(settings.chroma_dir),
         collection_metadata={"hnsw:space": "cosine"},
         client_settings=ChromaSettings(anonymized_telemetry=False),
     )
@@ -72,21 +74,48 @@ def chunk_ids(chunks: list[Document]) -> list[str]:
     return ids
 
 
-def index_pdf(path: str | Path, chunk_size: int = 1000, chunk_overlap: int = 150, store: Chroma | None = None) -> int:
-    """Load, split, embed and store a PDF. Re-indexing replaces its old chunks. Returns chunk count."""
-    chunks = split_documents(load_pdf(path), chunk_size, chunk_overlap)
+def index_pdf(
+    path: str | Path,
+    chunk_size: int | None = None,
+    chunk_overlap: int | None = None,
+    store: Chroma | None = None,
+) -> int:
+    """Load, split, embed and store a PDF. Re-indexing replaces its old chunks.
+
+    Returns the chunk count; 0 means the PDF has no extractable text (nothing is changed then).
+    """
+    settings = get_settings()
+    chunks = split_documents(load_pdf(path), chunk_size or settings.chunk_size, chunk_overlap or settings.chunk_overlap)
+    if not chunks:
+        return 0
     store = store or get_vectorstore()
     store.delete(where={"document": Path(path).name})  # idempotent: no duplicates on re-upload
     store.add_documents(chunks, ids=chunk_ids(chunks))
     return len(chunks)
 
 
+def list_documents(store: Chroma | None = None) -> dict[str, int]:
+    """Indexed documents and their chunk counts, read from the vector store (the source of truth)."""
+    metadatas = (store or get_vectorstore()).get(include=["metadatas"])["metadatas"]
+    return dict(sorted(Counter(m["document"] for m in metadatas).items()))
+
+
+def delete_document(name: str, store: Chroma | None = None) -> int:
+    """Remove all chunks of one document. Returns how many chunks were removed (0 = not found)."""
+    store = store or get_vectorstore()
+    count = list_documents(store).get(name, 0)
+    if count:
+        store.delete(where={"document": name})
+    return count
+
+
 def main() -> None:
     """Usage: python -m app.ingest <pdf> [chunk_size] [chunk_overlap] [--store]."""
     args = [a for a in sys.argv[1:] if a != "--store"]
     path = args[0]
-    chunk_size = int(args[1]) if len(args) > 1 else 1000
-    chunk_overlap = int(args[2]) if len(args) > 2 else 150
+    settings = get_settings()
+    chunk_size = int(args[1]) if len(args) > 1 else settings.chunk_size
+    chunk_overlap = int(args[2]) if len(args) > 2 else settings.chunk_overlap
 
     pages = load_pdf(path)
     chunks = split_documents(pages, chunk_size, chunk_overlap)

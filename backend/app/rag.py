@@ -4,7 +4,6 @@ Run from backend/ (after indexing a PDF with `python -m app.ingest <pdf> --store
     .venv/bin/python -m app.rag "What happens to rejected lots?" "Another question?"
 """
 
-import os
 import sys
 from collections.abc import Callable
 
@@ -14,6 +13,7 @@ from langchain_core.runnables import Runnable, RunnableLambda, RunnableParallel,
 from langchain_core.vectorstores import VectorStore
 from pydantic import BaseModel, Field
 
+from app.config import get_settings
 from app.ingest import get_vectorstore
 from app.llm import get_chat_model
 
@@ -84,7 +84,7 @@ def build_sources(docs: list[Document], used_chunks: list[int], snippet_chars: i
 
 def search(query: str, k: int | None = None, store: VectorStore | None = None) -> list[tuple[Document, float]]:
     """Return the k chunks most similar to the query, with cosine similarity (1 = same meaning)."""
-    k = k or int(os.getenv("RETRIEVAL_K", "4"))
+    k = k or get_settings().retrieval_k
     results = (store or get_vectorstore()).similarity_search_with_score(query, k=k)
     # Chroma returns cosine *distance* (0 = identical); convert to similarity for readability.
     return [(doc, 1 - distance) for doc, distance in results]

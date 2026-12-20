@@ -1,0 +1,60 @@
+"""All settings in one typed object, read from env vars / the repo-root .env (names match .env.example)."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    """Validated at start-up: a bad value (e.g. CHUNK_SIZE=abc) fails fast with a clear error."""
+
+    model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
+
+    # LLM
+    llm_provider: str = "google"
+    llm_model: str = "gemini-3.1-flash-lite"
+    llm_temperature: float = Field(0.1, ge=0, le=2)
+    llm_max_tokens: int = Field(512, ge=16, le=4096)
+    google_api_key: SecretStr | None = None  # SecretStr: never printed in logs or repr
+
+    # Embeddings + vector store
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    fastembed_cache_dir: Path = Path("data/fastembed_cache")
+    chroma_dir: Path = Path("data/chroma")
+    chroma_collection: str = "docassist"
+
+    # RAG / cost guards
+    chunk_size: int = Field(1000, ge=100, le=4000)
+    chunk_overlap: int = Field(150, ge=0)
+    retrieval_k: int = Field(4, ge=1, le=20)  # each chunk = input tokens = money
+    max_upload_mb: int = Field(10, ge=1, le=50)
+    upload_dir: Path = Path("data/uploads")
+
+    # API
+    cors_origins: str = "http://localhost:5173"  # comma-separated
+
+    @model_validator(mode="after")
+    def _check(self) -> "Settings":
+        if self.chunk_overlap >= self.chunk_size:
+            raise ValueError("CHUNK_OVERLAP must be smaller than CHUNK_SIZE")
+        # Relative paths are relative to the repo root, not to wherever the process was started.
+        for name in ("fastembed_cache_dir", "chroma_dir", "upload_dir"):
+            path = getattr(self, name)
+            if not path.is_absolute():
+                setattr(self, name, REPO_ROOT / path)
+        return self
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        """CORS_ORIGINS split into a list."""
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Settings are read once per process."""
+    return Settings()

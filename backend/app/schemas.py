@@ -1,0 +1,38 @@
+"""Request/response models for the HTTP API. Errors always use FastAPI's {"detail": "..."} shape."""
+
+from pydantic import BaseModel, Field
+
+from app.rag import RagAnswer, Source
+
+__all__ = ["ChatRequest", "ChatResponse", "DocumentInfo", "DocumentList", "HealthResponse", "Source", "UploadResponse"]
+
+
+class HealthResponse(BaseModel):
+    status: str = Field(examples=["ok"])
+    documents: int = Field(description="Number of indexed documents")
+    llm_model: str
+
+
+class DocumentInfo(BaseModel):
+    id: str = Field(description="Document id = file name", examples=["sample_qc_manual.pdf"])
+    chunks: int
+
+
+class DocumentList(BaseModel):
+    documents: list[DocumentInfo]
+
+
+class UploadResponse(DocumentInfo):
+    pages_with_text: int
+
+
+class ChatRequest(BaseModel):
+    question: str = Field(
+        min_length=3,
+        max_length=1000,  # every character is input tokens = cost
+        examples=["What happens to rejected lots?"],
+    )
+
+
+class ChatResponse(RagAnswer):
+    """answer + sources [{document, page, snippet}]; sources is empty when the answer is not found."""
