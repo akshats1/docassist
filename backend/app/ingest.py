@@ -7,6 +7,7 @@ Run from backend/:
 
 import os
 import sys
+import threading
 from functools import lru_cache
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PdfReader
 
-from app.llm import REPO_ROOT, get_embeddings
+from app.llm import get_embeddings, repo_path
 
 
 def load_pdf(path: str | Path) -> list[Document]:
@@ -40,13 +41,22 @@ def split_documents(docs: list[Document], chunk_size: int = 1000, chunk_overlap:
     return splitter.split_documents(docs)
 
 
-@lru_cache
+_vectorstore_lock = threading.Lock()
+
+
 def get_vectorstore() -> Chroma:
+    """Return the shared Chroma store. The lock stops parallel threads (e.g. .batch()) opening it twice."""
+    with _vectorstore_lock:
+        return _open_vectorstore()
+
+
+@lru_cache
+def _open_vectorstore() -> Chroma:
     """Open (or create) the persistent Chroma collection, using cosine distance."""
     return Chroma(
         collection_name=os.getenv("CHROMA_COLLECTION", "docassist"),
         embedding_function=get_embeddings(),
-        persist_directory=os.getenv("CHROMA_DIR", str(REPO_ROOT / "data" / "chroma")),
+        persist_directory=str(repo_path(os.getenv("CHROMA_DIR", "data/chroma"))),
         collection_metadata={"hnsw:space": "cosine"},
         client_settings=ChromaSettings(anonymized_telemetry=False),
     )
@@ -83,7 +93,9 @@ def main() -> None:
     print(f"{len(pages)} pages -> {len(chunks)} chunks (chunk_size={chunk_size}, overlap={chunk_overlap})\n")
     for i, chunk in enumerate(chunks, start=1):
         text = chunk.page_content.replace("\n", " ")
-        print(f"#{i:<2} page {chunk.metadata['page']} | {len(chunk.page_content):>4} chars | {text[:55]}...{text[-35:]}")
+        print(
+            f"#{i:<2} page {chunk.metadata['page']} | {len(chunk.page_content):>4} chars | {text[:55]}...{text[-35:]}"
+        )
 
     if "--store" in sys.argv:
         count = index_pdf(path, chunk_size, chunk_overlap)
