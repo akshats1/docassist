@@ -72,10 +72,10 @@ def chunk_ids(chunks: list[Document]) -> list[str]:
     return ids
 
 
-def index_pdf(path: str | Path, chunk_size: int = 1000, chunk_overlap: int = 150) -> int:
+def index_pdf(path: str | Path, chunk_size: int = 1000, chunk_overlap: int = 150, store: Chroma | None = None) -> int:
     """Load, split, embed and store a PDF. Re-indexing replaces its old chunks. Returns chunk count."""
     chunks = split_documents(load_pdf(path), chunk_size, chunk_overlap)
-    store = get_vectorstore()
+    store = store or get_vectorstore()
     store.delete(where={"document": Path(path).name})  # idempotent: no duplicates on re-upload
     store.add_documents(chunks, ids=chunk_ids(chunks))
     return len(chunks)

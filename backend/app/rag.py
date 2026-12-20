@@ -6,10 +6,12 @@ Run from backend/ (after indexing a PDF with `python -m app.ingest <pdf> --store
 
 import os
 import sys
+from collections.abc import Callable
 
 from langchain_core.documents import Document
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import Runnable, RunnableLambda, RunnableParallel, RunnablePassthrough
+from langchain_core.vectorstores import VectorStore
 from pydantic import BaseModel, Field
 
 from app.ingest import get_vectorstore
@@ -80,27 +82,34 @@ def build_sources(docs: list[Document], used_chunks: list[int], snippet_chars: i
     return sources
 
 
-def search(query: str, k: int | None = None) -> list[tuple[Document, float]]:
+def search(query: str, k: int | None = None, store: VectorStore | None = None) -> list[tuple[Document, float]]:
     """Return the k chunks most similar to the query, with cosine similarity (1 = same meaning)."""
     k = k or int(os.getenv("RETRIEVAL_K", "4"))
-    results = get_vectorstore().similarity_search_with_score(query, k=k)
+    results = (store or get_vectorstore()).similarity_search_with_score(query, k=k)
     # Chroma returns cosine *distance* (0 = identical); convert to similarity for readability.
     return [(doc, 1 - distance) for doc, distance in results]
 
 
-def _generate(inputs: dict) -> RagAnswer:
-    """Ask the model with numbered context, then build citations from metadata."""
-    docs, question = inputs["docs"], inputs["question"]
-    llm = get_chat_model().with_structured_output(LlmAnswer)
-    result: LlmAnswer = (PROMPT | llm).invoke({"context": format_context(docs), "question": question})
-    sources = build_sources(docs, result.used_chunks) if result.answer.strip() != NOT_FOUND else []
-    return RagAnswer(answer=result.answer, sources=sources)
+def build_rag_chain(
+    k: int | None = None,
+    llm: Runnable | None = None,
+    retriever: Callable[[str], list[Document]] | None = None,
+) -> Runnable:
+    """question -> {docs, question} -> prompt -> LLM -> RagAnswer.
 
+    `llm` must turn prompt messages into an LlmAnswer, and `retriever` turns a question into chunks.
+    Both default to the real ones (Gemini, Chroma); tests inject fakes so no API key is needed.
+    """
+    structured_llm = llm or get_chat_model().with_structured_output(LlmAnswer)
+    retrieve = retriever or (lambda question: [doc for doc, _ in search(question, k)])
 
-def build_rag_chain(k: int | None = None) -> Runnable:
-    """question -> {docs: retrieved chunks, question} -> prompt -> LLM -> RagAnswer."""
-    retrieve = RunnableLambda(lambda question: [doc for doc, _ in search(question, k)])
-    return RunnableParallel(docs=retrieve, question=RunnablePassthrough()) | RunnableLambda(_generate)
+    def generate(inputs: dict) -> RagAnswer:
+        docs, question = inputs["docs"], inputs["question"]
+        result: LlmAnswer = (PROMPT | structured_llm).invoke({"context": format_context(docs), "question": question})
+        sources = build_sources(docs, result.used_chunks) if result.answer.strip() != NOT_FOUND else []
+        return RagAnswer(answer=result.answer, sources=sources)
+
+    return RunnableParallel(docs=RunnableLambda(retrieve), question=RunnablePassthrough()) | RunnableLambda(generate)
 
 
 def main() -> None:

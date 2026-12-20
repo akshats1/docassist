@@ -1,0 +1,16 @@
+{
+  "document": "backend/tests/fixtures/sample_qc_manual.pdf",
+  "note": "Questions phrased the way a user would ask, avoiding the manual's wording where possible. page = page that contains the answer.",
+  "questions": [
+    {"question": "What happens to rejected lots?", "page": 3},
+    {"question": "How long can bad parts sit on hold before something must be decided?", "page": 3},
+    {"question": "How often do our gauges need to be checked?", "page": 2},
+    {"question": "When can we stop tracking a supplier problem and call it fixed?", "page": 4},
+    {"question": "What happens to a vendor that keeps performing badly?", "page": 5},
+    {"question": "Who is responsible for this manual?", "page": 1},
+    {"question": "Which sampling standard do we follow for incoming parts?", "page": 2},
+    {"question": "How quickly must a supplier send the full root-cause report?", "page": 4},
+    {"question": "How much of a supplier's score comes from delivering on time?", "page": 5},
+    {"question": "Who decides whether parts on hold can be used anyway?", "page": 3}
+  ]
+}

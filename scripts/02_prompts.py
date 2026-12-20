@@ -26,6 +26,7 @@ class DocSummary(BaseModel):
         description="3-5 short, specific facts from the text, including any actions with owner and due date"
     )
 
+
 SYSTEM_PROMPT = """You summarise business documents for busy engineers.
 Rules:
 - Use only facts stated in the text. Do not add outside knowledge.
@@ -46,7 +47,10 @@ Up to 5 unused days can be carried to next year; the rest lapse on 31 March.""",
         DocSummary(
             title="Annual Leave Policy HR-12",
             doc_type="policy",
-            summary="Staff get 18 paid leave days a year, approved by the line manager 7 days ahead. Up to 5 unused days carry over; the rest lapse on 31 March.",
+            summary=(
+                "Staff get 18 paid leave days a year, approved by the line manager 7 days ahead. "
+                "Up to 5 unused days carry over; the rest lapse on 31 March."
+            ),
             key_points=[
                 "18 paid leave days per year",
                 "Line manager approval at least 7 days in advance",
@@ -62,7 +66,10 @@ Corrective action: supplier to add X-ray check before dispatch. Owner: P. Mehta,
         DocSummary(
             title="CAPA-114 Bharat Castings Bracket Porosity",
             doc_type="report",
-            summary="Incoming inspection found 36 of 1,200 brackets in lot 7781 with porosity above the 0.5 mm limit. The lot is quarantined and the supplier will add an X-ray check before dispatch.",
+            summary=(
+                "Incoming inspection found 36 of 1,200 brackets in lot 7781 with porosity above the 0.5 mm limit. "
+                "The lot is quarantined and the supplier will add an X-ray check before dispatch."
+            ),
             key_points=[
                 "36 of 1,200 brackets (3%) in lot 7781 had porosity above 0.5 mm",
                 "Containment: lot 7781 quarantined; 100% inspection of brackets on line 2",
@@ -70,7 +77,6 @@ Corrective action: supplier to add X-ray check before dispatch. Owner: P. Mehta,
             ],
         ),
     ),
-
 ]
 
 few_shot = FewShotChatMessagePromptTemplate(

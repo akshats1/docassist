@@ -46,8 +46,9 @@ BGE_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 class FastEmbedEmbeddings(Embeddings):
     """LangChain Embeddings adapter over fastembed (local ONNX model, CPU, free)."""
 
-    def __init__(self, model_name: str, cache_dir: Path) -> None:
+    def __init__(self, model_name: str, cache_dir: Path, query_prefix: bool = True) -> None:
         self.model_name = model_name
+        self.query_prefix = query_prefix  # switchable so scripts/eval.py can measure its effect
         self._model = TextEmbedding(model_name, cache_dir=str(cache_dir))
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
@@ -55,8 +56,8 @@ class FastEmbedEmbeddings(Embeddings):
         return [vector.tolist() for vector in self._model.embed(texts)]
 
     def embed_query(self, text: str) -> list[float]:
-        """Embed a user question; bge models get the query prefix."""
-        if "bge" in self.model_name.lower():
+        """Embed a user question; bge models get the query prefix (if enabled)."""
+        if self.query_prefix and "bge" in self.model_name.lower():
             text = BGE_QUERY_PREFIX + text
         return next(iter(self._model.embed([text]))).tolist()
 
