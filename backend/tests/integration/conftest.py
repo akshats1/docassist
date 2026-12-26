@@ -1,0 +1,54 @@
+"""API test fixtures: the real FastAPI app, with the store, settings and RAG chain swapped for fakes.
+
+No API key, no network, and nothing touches the real data/ folder.
+"""
+
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from langchain_chroma import Chroma
+from langchain_core.runnables import RunnableLambda
+
+from app.config import Settings, get_settings
+from app.dependencies import get_rag_chain, get_store
+from app.main import app
+from app.rag import LlmAnswer, build_rag_chain
+
+
+def _no_real_llm(_question: str) -> None:
+    raise AssertionError("This test called the RAG chain without installing a fake (use_fake_llm)")
+
+
+@pytest.fixture
+def test_settings(tmp_path: Path) -> Settings:
+    """Real settings, but uploads go to a temp folder and the size limit is the minimum (1 MB)."""
+    return get_settings().model_copy(update={"upload_dir": tmp_path / "uploads", "max_upload_mb": 1})
+
+
+@pytest.fixture
+def client(fake_store: Chroma, test_settings: Settings) -> Iterator[TestClient]:
+    """HTTP client for the app. No `with` block, so lifespan (real model + real Chroma) does not run."""
+    app.dependency_overrides[get_store] = lambda: fake_store
+    app.dependency_overrides[get_settings] = lambda: test_settings
+    # Safety net: FastAPI builds dependencies even for requests that then fail validation, so without
+    # this a test could construct the real Gemini chain. Tests that chat install a fake via use_fake_llm.
+    app.dependency_overrides[get_rag_chain] = lambda: RunnableLambda(_no_real_llm)
+    yield TestClient(app)
+    app.dependency_overrides.clear()  # don't leak fakes into other tests
+
+
+@pytest.fixture
+def use_fake_llm(fake_store: Chroma) -> Callable[[str, list[int]], None]:
+    """Make /chat use the real chain wiring, with a fake LLM and retrieval from the fake store.
+
+    Usage in a test: use_fake_llm("They go to quarantine.", [1])
+    """
+
+    def install(answer: str, used_chunks: list[int]) -> None:
+        llm = RunnableLambda(lambda _prompt: LlmAnswer(answer=answer, used_chunks=used_chunks))
+        chain = build_rag_chain(llm=llm, retriever=lambda q: fake_store.similarity_search(q, k=4))
+        app.dependency_overrides[get_rag_chain] = lambda: chain
+
+    return install
