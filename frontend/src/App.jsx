@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { askQuestion, listDocuments, summarizeDocument } from "./api";
+import { askQuestionStream, listDocuments, summarizeDocument } from "./api";
 import Chat from "./components/Chat";
 import DocumentList from "./components/DocumentList";
 import UploadPanel from "./components/UploadPanel";
@@ -54,12 +54,30 @@ export default function App() {
     }
   }
 
-  const ask = (question) =>
-    run(question, "Searching your documents…", async () => {
-      const { answer, sources } = await askQuestion(question);
+  /** Stream the answer: the reply grows word by word, then gets its citations when the model is done. */
+  async function ask(question) {
+    if (busy) return;
+    setMessages((m) => [...m, { role: "user", text: question }]);
+    setBusy("Searching your documents…");
+    let started = false; // has the first word arrived?
+    const replaceLast = (msg) => setMessages((m) => (started ? [...m.slice(0, -1), msg] : [...m, msg]));
+    try {
+      const { answer, sources } = await askQuestionStream(question, (text) => {
+        if (!started) {
+          started = true;
+          setMessages((m) => [...m, { role: "assistant", text, streaming: true }]);
+        } else {
+          setMessages((m) => [...m.slice(0, -1), { ...m[m.length - 1], text: m[m.length - 1].text + text }]);
+        }
+      });
       const notFound = answer.trim() === NOT_FOUND;
-      return { role: "assistant", text: answer, sources, notFound, vague: notFound && isVague(question) };
-    });
+      replaceLast({ role: "assistant", text: answer, sources, notFound, vague: notFound && isVague(question) });
+    } catch (err) {
+      replaceLast({ role: "assistant", text: err.message, error: true });
+    } finally {
+      setBusy(null);
+    }
+  }
 
   const summarize = (id) =>
     run(`Summarize ${id}`, `Reading all of ${id}…`, async () => ({

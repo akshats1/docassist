@@ -1,5 +1,6 @@
 """HTTP-level tests: status codes, JSON shapes and error cases for /health, /documents and /chat."""
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from langchain_core.runnables import RunnableLambda
 from pypdf import PdfWriter
 
 from app.config import Settings, get_settings
-from app.dependencies import get_rag_chain, get_summary_llm
+from app.dependencies import get_rag_chain, get_stream_llm, get_summary_llm
 from app.main import app
 from app.rag import NOT_FOUND
 
@@ -282,3 +283,60 @@ def test_summary_returns_503_when_llm_is_rate_limited(client: TestClient, sample
 
     assert r.status_code == 503
     assert r.json() == {"detail": "The AI service is busy, please try again"}
+
+
+# --- streaming ----------------------------------------------------------------
+
+
+def sse_events(body: str) -> list[tuple[str, dict]]:
+    """Parse a Server-Sent Events body into [(event, data), ...]."""
+    events = []
+    for block in body.strip().split("\n\n"):
+        fields = dict(line.split(": ", 1) for line in block.splitlines())
+        events.append((fields["event"], json.loads(fields["data"])))
+    return events
+
+
+def test_chat_stream_sends_tokens_then_the_answer_with_scored_sources(
+    client: TestClient, sample_pdf: Path, use_fake_stream: Callable
+) -> None:
+    upload(client, sample_pdf)
+    use_fake_stream("They go to quarantine.\nUSED: 1")
+
+    r = client.post(f"{API}/chat/stream", json={"question": "What happens to rejected lots?"})
+
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/event-stream")
+    events = sse_events(r.text)
+    tokens = [data["text"] for kind, data in events if kind == "token"]
+    assert len(tokens) > 1  # really streamed, not one blob
+    assert "".join(tokens).strip() == "They go to quarantine."  # the USED line is never shown
+    kind, done = events[-1]
+    assert kind == "done"
+    assert done["answer"] == "They go to quarantine."
+    [source] = done["sources"]
+    assert source["document"] == "sample_qc_manual.pdf"
+    assert -1 <= source["score"] <= 1  # cosine similarity of the cited chunk
+
+
+def test_chat_stream_refusal_never_has_sources(client: TestClient, sample_pdf: Path, use_fake_stream: Callable) -> None:
+    upload(client, sample_pdf)
+    use_fake_stream(f"{NOT_FOUND}\nUSED: 1")  # the model refuses but still lists a chunk
+
+    kind, done = sse_events(client.post(f"{API}/chat/stream", json={"question": "Capital of France?"}).text)[-1]
+
+    assert (kind, done["answer"], done["sources"]) == ("done", NOT_FOUND, [])
+
+
+def test_chat_stream_reports_model_errors_as_an_event(client: TestClient, sample_pdf: Path) -> None:
+    upload(client, sample_pdf)
+
+    def busy(_messages):
+        raise ModelRateLimitError("quota exceeded")
+
+    app.dependency_overrides[get_stream_llm] = lambda: RunnableLambda(busy)
+
+    r = client.post(f"{API}/chat/stream", json={"question": "What happens to rejected lots?"})
+
+    assert r.status_code == 200  # the stream had started
+    assert sse_events(r.text)[-1] == ("error", {"detail": "The AI service is busy, please try again"})

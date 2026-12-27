@@ -1,10 +1,12 @@
-"""POST /chat — question -> grounded answer + sources."""
+"""POST /chat — question -> grounded answer + sources; POST /chat/stream — the same, streamed (SSE)."""
 
 from fastapi import APIRouter, HTTPException, status
+from fastapi.responses import StreamingResponse
 from langchain_core.exceptions import ModelError
 
-from app.dependencies import ChainDep
+from app.dependencies import ChainDep, RetrieverDep, StreamLlmDep
 from app.schemas import ChatRequest, ChatResponse
+from app.streaming import stream_answer
 
 router = APIRouter(tags=["chat"])
 
@@ -21,3 +23,18 @@ def chat(request: ChatRequest, chain: ChainDep) -> ChatResponse:
     except ModelError as err:  # rate limit, timeout, provider outage: retrying later can work
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The AI service is busy, please try again") from err
     return ChatResponse(**result.model_dump())
+
+
+@router.post("/chat/stream", response_class=StreamingResponse)
+def chat_stream(request: ChatRequest, retrieve: RetrieverDep, llm: StreamLlmDep) -> StreamingResponse:
+    """Answer a question as Server-Sent Events: `token` events while the model writes, then `done` with sources.
+
+    Retrieval runs before the stream starts, so a search failure is still a normal HTTP error. Once streaming has
+    begun the status is 200, so model failures arrive as an `error` event instead.
+    """
+    docs = retrieve(request.question)
+    return StreamingResponse(
+        stream_answer(request.question, docs, llm),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},  # nginx: don't buffer, send each event now
+    )

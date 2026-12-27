@@ -9,10 +9,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from langchain_chroma import Chroma
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 
 from app.config import Settings, get_settings
-from app.dependencies import get_rag_chain, get_store, get_summary_llm
+from app.dependencies import get_rag_chain, get_store, get_stream_llm, get_summary_llm
 from app.main import app
 from app.rag import LlmAnswer, build_rag_chain
 from app.schemas import KeyPoint
@@ -38,6 +40,7 @@ def client(fake_store: Chroma, test_settings: Settings) -> Iterator[TestClient]:
     # this a test could construct the real Gemini chain. Tests that chat install a fake via use_fake_llm.
     app.dependency_overrides[get_rag_chain] = lambda: RunnableLambda(_no_real_llm)
     app.dependency_overrides[get_summary_llm] = lambda: RunnableLambda(_no_real_llm)
+    app.dependency_overrides[get_stream_llm] = lambda: RunnableLambda(_no_real_llm)
     yield TestClient(app)
     app.dependency_overrides.clear()  # don't leak fakes into other tests
 
@@ -73,5 +76,20 @@ def use_fake_summary() -> Callable[[str, list[tuple[str, int]]], list]:
 
         app.dependency_overrides[get_summary_llm] = lambda: RunnableLambda(respond)
         return seen
+
+    return install
+
+
+@pytest.fixture
+def use_fake_stream() -> Callable[[str], None]:
+    """Make /chat/stream use a fake model that streams `text` word by word, like a real one.
+
+    Usage in a test: use_fake_stream("They go to quarantine.\nUSED: 1")
+    """
+
+    def install(text: str) -> None:
+        app.dependency_overrides[get_stream_llm] = lambda: GenericFakeChatModel(
+            messages=iter([AIMessage(content=text)])
+        )
 
     return install

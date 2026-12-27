@@ -20,7 +20,7 @@ function Sources({ sources }) {
             href={documentPageUrl(s.document, s.page)}
             target="_blank"
             rel="noreferrer"
-            title="Open the PDF at this page"
+            title={s.score != null ? `Open the PDF at this page · ${Math.round(s.score * 100)}% match` : "Open the PDF at this page"}
           >
             📄 {s.document} · p.{s.page}
           </a>
@@ -30,7 +30,13 @@ function Sources({ sources }) {
         <summary>Show quotes ({sources.length})</summary>
         {sources.map((s) => (
           <blockquote key={`${s.document}-${s.page}`}>
-            <span className="quote-ref">p.{s.page}</span> {s.snippet}
+            <span className="quote-ref">p.{s.page}</span>
+            {s.score != null && (
+              <span className="score" title="How similar this passage is to your question (cosine similarity)">
+                {Math.round(s.score * 100)}% match
+              </span>
+            )}{" "}
+            {s.snippet}
           </blockquote>
         ))}
       </details>
@@ -148,7 +154,10 @@ export default function Chat({ documents, messages, busy, onAsk, onSummarize, on
             ) : (
               <>
                 {msg.notFound && <span className="not-found-label">Not in your documents</span>}
-                <p>{msg.text}</p>
+                <p>
+                  {msg.text}
+                  {msg.streaming && <span className="cursor" aria-hidden="true" />}
+                </p>
                 {msg.notFound && (
                   <p className="tip">
                     {msg.vague
@@ -162,7 +171,7 @@ export default function Chat({ documents, messages, busy, onAsk, onSummarize, on
           </div>
         ))}
 
-        {busy && (
+        {busy && !messages.at(-1)?.streaming && (
           <div className="msg thinking" role="status">
             <span className="dots" aria-hidden="true">
               <i />
