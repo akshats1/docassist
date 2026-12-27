@@ -4,7 +4,7 @@ from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.runnables import RunnableLambda
 
-from app.rag import NOT_FOUND, LlmAnswer, build_rag_chain, build_sources, format_context, search
+from app.rag import NOT_FOUND, LlmAnswer, build_rag_chain, build_sources, format_context, search, with_scores
 
 
 def fake_llm(answer: str, used_chunks: list[int], seen: list | None = None) -> RunnableLambda:
@@ -94,3 +94,20 @@ def test_search_returns_similarity_where_identical_text_scores_1(fake_store: Chr
     assert top_doc.metadata["page"] == 3
     assert abs(top_score - 1.0) < 1e-6  # same text -> same fake vector -> cosine similarity 1
     assert len(results) == 2
+
+
+def test_sources_carry_the_retrieval_score_when_known(docs: list[Document]) -> None:
+    docs[0].metadata["score"] = 0.724  # set by with_scores() in the real chain
+
+    sources = build_sources(docs, [1, 2])
+
+    assert [(s.page, s.score) for s in sources] == [(3, 0.724), (2, None)]  # unknown score -> None, not a guess
+
+
+def test_with_scores_rounds_and_keeps_the_original_metadata() -> None:
+    doc = Document(page_content="x", metadata={"document": "m.pdf", "page": 3})
+
+    [scored] = with_scores([(doc, 0.72449)])
+
+    assert scored.metadata == {"document": "m.pdf", "page": 3, "score": 0.724}
+    assert "score" not in doc.metadata  # the stored chunk is not modified

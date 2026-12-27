@@ -23,8 +23,10 @@ from**, so every answer can be checked in one click — and when the documents d
 
 ## Features
 
-- **Grounded answers with citations.** Every answer lists `{document, page, snippet}`; each source opens the
-  PDF at that page.
+- **Grounded answers with citations.** Every answer lists `{document, page, snippet, score}`; each source
+  opens the PDF at that page and shows how well it matched the question.
+- **Streaming.** Words appear while the model writes them (Server-Sent Events); the citations are attached when
+  the answer is complete, still built from metadata.
 - **Whole-document summaries.** "Summarize" sends the entire PDF (not just the top-k chunks) and returns key
   points that each link to their page; page numbers the model invents are dropped by the code.
 - **Refuses instead of guessing.** Off-topic questions get "I couldn't find this in the uploaded documents."
@@ -33,9 +35,10 @@ from**, so every answer can be checked in one click — and when the documents d
   finger-sized targets.
 - **Safe to share.** Upload checks (size limit while reading, `%PDF-` content check, sanitised names), a
   protected sample document, a demo login, HTTPS.
-- **Offline tests.** 40 backend tests run in seconds with a fake LLM and fake embeddings — no API key, no cost.
-- **Measured retrieval.** A small eval set (10 questions on a 5-page test manual) reports hit@1 90 %,
-  hit@3 100 %, MRR 0.95 — an easy set for now; a longer real PDF and a reranker are planned.
+- **Offline tests.** 52 backend tests run in seconds with a fake LLM and fake embeddings — no API key, no cost.
+- **Measured retrieval.** Two eval sets: the 5-page sample manual (hit@1 90 %, MRR 0.95) and a harder 20-page
+  handbook with running headers/footers and overlapping topics (hit@1 85 %, hit@3 95 %, MRR 0.90). Chunking
+  ideas are measured before they ship (see [Design decisions](#design-decisions)).
 
 | Dark mode | Phone |
 |---|---|
@@ -99,6 +102,8 @@ flowchart LR
 | One EC2 instance + Docker Compose | Cheapest setup that is still reproducible (same images as CI) | ECS/Fargate, Kubernetes (k3s) |
 | Caddy for HTTPS | Certificates issued and renewed automatically; a 20-line config | nginx + certbot + a cron job |
 | Deploy by commit SHA | The server runs exactly what CI tested; rollback = redeploy an older SHA | A moving `latest` tag |
+| Strip running headers/footers; no contextual chunk headers | Measured on both eval sets: neither changed retrieval reliably; cleaning still gives cleaner quotes and fewer tokens, so only it ships | Ship techniques because they sound good |
+| Streaming via SSE, citations at the end | Users see words immediately; the model writes "USED: 1, 3" last and code turns it into citations | Stream JSON (can't show half-written structured output) |
 
 ## Run with Docker
 
@@ -140,9 +145,9 @@ The free Gemini tier may use prompts for training — only upload public, non-co
 
 ```bash
 cd backend && source .venv/bin/activate
-pytest -q                         # 40 tests, offline (fake LLM + fake embeddings)
+pytest -q                         # 52 tests, offline (fake LLM + fake embeddings)
 ruff check . && ruff format --check .
-cd .. && backend/.venv/bin/python scripts/eval.py   # retrieval eval (hit@k, MRR), no LLM calls
+cd .. && backend/.venv/bin/python scripts/eval.py   # retrieval eval on both sets (hit@k, MRR), no LLM calls
 ```
 
 ## Deployment
@@ -182,8 +187,9 @@ alert, and the instance is stopped when not demoing.
 ## Limitations and next steps
 
 - Scanned PDFs (images of pages) are rejected — they would need OCR. The embedding model is English-only.
-- Each question sees only the 4 best-matching chunks, so retrieval can miss; the eval set is small and easy.
-  Next: a reranker, hybrid (keyword + vector) search, and a bigger eval set that runs in CI.
+- Each question sees only the 4 best-matching chunks, so retrieval can miss: on the handbook, "how fast must a
+  supplier contain a problem?" loses to the similar *customer* containment rule. Next: a reranker, hybrid
+  (keyword + vector) search, and running the eval in CI.
 - The chat has no memory between questions ("and what about…?"); summaries cover up to ~60k characters.
 - The demo shares one document space between visitors; there are no user accounts yet.
 - Also planned: streaming answers, LLM-as-judge evaluation of groundedness, guardrails, and agent tools.
@@ -200,7 +206,8 @@ All endpoints are under `/api/v1`; errors always have the shape `{"detail": "...
 | `GET` | `/documents/{id}/file` | The stored PDF (inline), for citation links |
 | `POST` | `/documents/{id}/summary` | Whole-document overview + key points, each with its page |
 | `DELETE` | `/documents/{id}` | Remove a document's chunks and file (protected samples: 403) |
-| `POST` | `/chat` | `{question}` → `{answer, sources: [{document, page, snippet}]}` |
+| `POST` | `/chat` | `{question}` → `{answer, sources: [{document, page, snippet, score}]}` |
+| `POST` | `/chat/stream` | Same, as Server-Sent Events: `token` events, then `done` with the sources |
 
 ## Project layout
 

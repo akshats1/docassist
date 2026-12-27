@@ -45,6 +45,47 @@ export function askQuestion(question) {
   });
 }
 
+/**
+ * POST /chat/stream (Server-Sent Events): calls onToken(text) as the answer is written,
+ * then resolves with the final {answer, sources} (citations are only known at the end).
+ */
+export async function askQuestionStream(question, onToken) {
+  let res;
+  try {
+    res = await fetch(`${API_URL}/chat/stream`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question }),
+    });
+  } catch {
+    throw new Error("Can't reach DocAssist right now. Check your connection and try again.");
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail ?? `Request failed (${res.status})`);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let end;
+    while ((end = buffer.indexOf("\n\n")) !== -1) {
+      // one event = "event: <name>\ndata: <json>" followed by a blank line
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      const event = /^event: (.*)$/m.exec(block)?.[1];
+      const data = JSON.parse(/^data: (.*)$/m.exec(block)?.[1] ?? "{}");
+      if (event === "token") onToken(data.text);
+      else if (event === "error") throw new Error(data.detail);
+      else if (event === "done") return data;
+    }
+  }
+  throw new Error("The answer was cut off. Please try again.");
+}
+
 /** POST /documents/{id}/summary -> {document, overview, key_points: [{point, page}], pages_summarized, truncated} */
 export function summarizeDocument(id) {
   return request(`/documents/${encodeURIComponent(id)}/summary`, { method: "POST" });

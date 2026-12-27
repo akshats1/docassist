@@ -10,7 +10,7 @@ from langchain_core.exceptions import ModelError
 from pypdf.errors import PdfReadError
 
 from app.dependencies import SettingsDep, StoreDep, SummaryLlmDep
-from app.ingest import delete_document, index_pdf, list_documents, load_pdf
+from app.ingest import clean_pages, delete_document, index_pdf, list_documents, load_pdf
 from app.schemas import DocumentInfo, DocumentList, SummaryResponse, UploadResponse
 from app.summary import summarize
 
@@ -97,7 +97,7 @@ def summarize_document(doc_id: str, settings: SettingsDep, llm: SummaryLlmDep) -
     if not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Document {doc_id!r} not found")
     try:
-        return summarize(path.name, load_pdf(path), llm, settings.summary_max_chars)
+        return summarize(path.name, clean_pages(load_pdf(path)), llm, settings.summary_max_chars)
     except ModelError as err:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The AI service is busy, please try again") from err
 
