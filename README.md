@@ -60,16 +60,18 @@ final question and its 4 retrieved chunks â€” or, for a summary, one document â€
 
 ## How it works
 
+**Indexing a PDF**
+
 ```mermaid
 flowchart LR
-    subgraph Upload
-        A[PDF] --> B[pypdf: text per page] --> C[split into chunks<br/>1000 chars, 150 overlap] --> D[fastembed<br/>bge-small, 384 dims] --> E[(Chroma)]
-    end
-    subgraph Question
-        Q[question] --> R[embed + top-4 search] --> E
-        R --> P[numbered context + rules] --> L[Gemini] --> S[answer + used chunk numbers]
-        S --> T[code maps numbers to page metadata] --> U[answer + sources]
-    end
+    A["PDF"] --> B["Text per page<br/>pypdf"] --> C["Chunks<br/>1000 chars, 150 overlap"] --> D["Embeddings<br/>fastembed, 384 dims"] --> E[("Chroma")]
+```
+
+**Answering a question**
+
+```mermaid
+flowchart LR
+    Q["Question"] --> R["Top-4 chunks<br/>by meaning"] --> P["Numbered context<br/>+ rules"] --> L["Gemini"] --> S["Answer +<br/>chunk numbers"] --> T["Code adds<br/>page citations"]
 ```
 
 1. **Ingest:** each PDF page becomes text with metadata `{document, page}`, is split into overlapping
