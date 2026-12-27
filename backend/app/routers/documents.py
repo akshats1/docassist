@@ -6,11 +6,13 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
+from langchain_core.exceptions import ModelError
 from pypdf.errors import PdfReadError
 
-from app.dependencies import SettingsDep, StoreDep
+from app.dependencies import SettingsDep, StoreDep, SummaryLlmDep
 from app.ingest import delete_document, index_pdf, list_documents, load_pdf
-from app.schemas import DocumentInfo, DocumentList, UploadResponse
+from app.schemas import DocumentInfo, DocumentList, SummaryResponse, UploadResponse
+from app.summary import summarize
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -86,6 +88,18 @@ def get_document_file(doc_id: str, settings: SettingsDep) -> FileResponse:
     if not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Document {doc_id!r} not found")
     return FileResponse(path, media_type="application/pdf", filename=path.name, content_disposition_type="inline")
+
+
+@router.post("/{doc_id}/summary", response_model=SummaryResponse)
+def summarize_document(doc_id: str, settings: SettingsDep, llm: SummaryLlmDep) -> SummaryResponse:
+    """Summarize a whole document: overview + key points with pages. Costs one LLM call (POST, not GET)."""
+    path = settings.upload_dir / Path(doc_id).name
+    if not path.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Document {doc_id!r} not found")
+    try:
+        return summarize(path.name, load_pdf(path), llm, settings.summary_max_chars)
+    except ModelError as err:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The AI service is busy, please try again") from err
 
 
 @router.delete("/{doc_id}", status_code=status.HTTP_204_NO_CONTENT)

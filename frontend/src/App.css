@@ -201,10 +201,20 @@
 
 .doc-list li {
   display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.doc-actions {
+  display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
+}
+
+.doc-actions .doc-meta {
+  margin-right: auto; /* chunk count on the left, buttons on the right */
 }
 
 .doc-list li:last-child {
@@ -212,7 +222,7 @@
 }
 
 .doc-name {
-  flex: 1;
+  display: block;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -345,6 +355,13 @@
   color: var(--accent);
 }
 
+.suggestion.primary {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .msg {
   width: fit-content;
   max-width: 85%;
@@ -384,6 +401,30 @@
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
+}
+
+.summary-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.key-points {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.key-points li {
+  margin: 5px 0;
+}
+
+.page-chip {
+  padding: 1px 8px;
+  font-size: 0.75rem;
 }
 
 .tip {
@@ -564,6 +605,10 @@ blockquote {
 
   .chip {
     padding: 10px 12px;
+  }
+
+  .page-chip {
+    padding: 6px 10px; /* inline in a sentence: a bit smaller than the source chips */
   }
 
   .suggestion {

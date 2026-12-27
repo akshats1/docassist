@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { deleteDocument, documentPageUrl } from "../api";
 
-/** The indexed documents. Names open the PDF; protected demo samples show a badge instead of Delete. */
-export default function DocumentList({ documents, loaded, onDeleted }) {
+/** The indexed documents: name (opens the PDF), Summarize, and Delete (or a badge for protected samples). */
+export default function DocumentList({ documents, loaded, busy, onDeleted, onSummarize }) {
   const [deleting, setDeleting] = useState(null); // id being deleted: disables its button (no double delete)
 
   async function handleDelete(id) {
@@ -34,21 +34,31 @@ export default function DocumentList({ documents, loaded, onDeleted }) {
               <a className="doc-name" href={documentPageUrl(doc.id, 1)} target="_blank" rel="noreferrer" title={`Open ${doc.id}`}>
                 📄 {doc.id}
               </a>
-              <span className="doc-meta">{doc.chunks} chunks</span>
-              {doc.protected ? (
-                <span className="badge" title="Sample document for the demo: it can't be deleted">
-                  sample
-                </span>
-              ) : (
+              <div className="doc-actions">
+                <span className="doc-meta">{doc.chunks} chunks</span>
                 <button
-                  className="icon-btn danger"
-                  onClick={() => handleDelete(doc.id)}
-                  disabled={deleting === doc.id}
-                  aria-label={`Delete ${doc.id}`}
+                  className="icon-btn"
+                  onClick={() => onSummarize(doc.id)}
+                  disabled={busy}
+                  aria-label={`Summarize ${doc.id}`}
                 >
-                  {deleting === doc.id ? "Deleting…" : "Delete"}
+                  Summarize
                 </button>
-              )}
+                {doc.protected ? (
+                  <span className="badge" title="Sample document for the demo: it can't be deleted">
+                    sample
+                  </span>
+                ) : (
+                  <button
+                    className="icon-btn danger"
+                    onClick={() => handleDelete(doc.id)}
+                    disabled={deleting === doc.id}
+                    aria-label={`Delete ${doc.id}`}
+                  >
+                    {deleting === doc.id ? "Deleting…" : "Delete"}
+                  </button>
+                )}
+              </div>
             </li>
           ))}
         </ul>

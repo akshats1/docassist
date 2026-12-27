@@ -4,7 +4,17 @@ from pydantic import BaseModel, Field
 
 from app.rag import RagAnswer, Source
 
-__all__ = ["ChatRequest", "ChatResponse", "DocumentInfo", "DocumentList", "HealthResponse", "Source", "UploadResponse"]
+__all__ = [
+    "ChatRequest",
+    "ChatResponse",
+    "DocumentInfo",
+    "DocumentList",
+    "HealthResponse",
+    "KeyPoint",
+    "Source",
+    "SummaryResponse",
+    "UploadResponse",
+]
 
 
 class HealthResponse(BaseModel):
@@ -25,6 +35,21 @@ class DocumentList(BaseModel):
 
 class UploadResponse(DocumentInfo):
     pages_with_text: int
+
+
+class KeyPoint(BaseModel):
+    point: str = Field(description="One key point, one sentence")
+    page: int = Field(description="Page the point comes from")
+
+
+class SummaryResponse(BaseModel):
+    """Whole-document summary: overview + key points, each citing a real page."""
+
+    document: str
+    overview: str
+    key_points: list[KeyPoint]
+    pages_summarized: int
+    truncated: bool = Field(False, description="True if the document was too long and only its start was used")
 
 
 class ChatRequest(BaseModel):

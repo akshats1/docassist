@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     chunk_size: int = Field(1000, ge=100, le=4000)
     chunk_overlap: int = Field(150, ge=0)
     retrieval_k: int = Field(4, ge=1, le=20)  # each chunk = input tokens = money
+    summary_max_chars: int = Field(60_000, ge=1_000, le=400_000)  # whole-document summaries: ~15k tokens max
     max_upload_mb: int = Field(10, ge=1, le=50)
     upload_dir: Path = Path("data/uploads")
 

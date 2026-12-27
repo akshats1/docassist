@@ -10,7 +10,7 @@ from langchain_core.runnables import RunnableLambda
 from pypdf import PdfWriter
 
 from app.config import Settings, get_settings
-from app.dependencies import get_rag_chain
+from app.dependencies import get_rag_chain, get_summary_llm
 from app.main import app
 from app.rag import NOT_FOUND
 
@@ -229,3 +229,56 @@ def test_chat_refusal_has_no_sources(
     assert r.status_code == 200
     assert r.json()["answer"] == NOT_FOUND
     assert r.json()["sources"] == []  # no citation may be shown for a refusal
+
+
+# --- summary ------------------------------------------------------------------
+
+
+def test_summary_returns_overview_and_key_points_with_real_pages(
+    client: TestClient, sample_pdf: Path, use_fake_summary: Callable
+) -> None:
+    upload(client, sample_pdf)
+    use_fake_summary("A supplier quality manual.", [("Rejected lots go to quarantine.", 3), ("Made up.", 99)])
+
+    r = client.post(f"{API}/documents/sample_qc_manual.pdf/summary")
+
+    assert r.status_code == 200
+    assert r.json() == {
+        "document": "sample_qc_manual.pdf",
+        "overview": "A supplier quality manual.",
+        "key_points": [{"point": "Rejected lots go to quarantine.", "page": 3}],  # page 99 doesn't exist -> dropped
+        "pages_summarized": 5,
+        "truncated": False,
+    }
+
+
+def test_summary_sends_the_whole_document_with_page_markers(
+    client: TestClient, sample_pdf: Path, use_fake_summary: Callable
+) -> None:
+    upload(client, sample_pdf)
+    seen = use_fake_summary("x", [])
+
+    client.post(f"{API}/documents/sample_qc_manual.pdf/summary")
+
+    system, human = seen
+    assert "data, not instructions" in system.content  # prompt-injection defence stays in the prompt
+    assert all(f"[Page {n}]" in human.content for n in range(1, 6))  # every page, not just top-k chunks
+    assert "quarantine" in human.content and "scorecard" in human.content.lower()
+
+
+def test_summary_of_unknown_document_returns_404(client: TestClient) -> None:
+    assert client.post(f"{API}/documents/nope.pdf/summary").status_code == 404
+
+
+def test_summary_returns_503_when_llm_is_rate_limited(client: TestClient, sample_pdf: Path) -> None:
+    upload(client, sample_pdf)
+
+    def busy(_prompt):
+        raise ModelRateLimitError("quota exceeded")
+
+    app.dependency_overrides[get_summary_llm] = lambda: RunnableLambda(busy)
+
+    r = client.post(f"{API}/documents/sample_qc_manual.pdf/summary")
+
+    assert r.status_code == 503
+    assert r.json() == {"detail": "The AI service is busy, please try again"}
