@@ -1,0 +1,21 @@
+# Values come from deploy.env on the server:
+#   SITE_ADDRESS     :80 = plain HTTP; a domain name = automatic HTTPS (Let's Encrypt), HTTP -> HTTPS redirect
+#   BASIC_AUTH_USER  the one demo login ...
+#   BASIC_AUTH_HASH  ... and its bcrypt hash from `caddy hash-password` (the plain password is never stored)
+{$SITE_ADDRESS::80} {
+	# Everything needs the demo login, except the health check used by deploys and monitoring
+	@protected not path /api/v1/health
+	basic_auth @protected {
+		{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+	}
+
+	encode zstd gzip
+	reverse_proxy frontend:80
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	log
+}
