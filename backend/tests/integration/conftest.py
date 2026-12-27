@@ -12,13 +12,15 @@ from langchain_chroma import Chroma
 from langchain_core.runnables import RunnableLambda
 
 from app.config import Settings, get_settings
-from app.dependencies import get_rag_chain, get_store
+from app.dependencies import get_rag_chain, get_store, get_summary_llm
 from app.main import app
 from app.rag import LlmAnswer, build_rag_chain
+from app.schemas import KeyPoint
+from app.summary import LlmSummary
 
 
-def _no_real_llm(_question: str) -> None:
-    raise AssertionError("This test called the RAG chain without installing a fake (use_fake_llm)")
+def _no_real_llm(_input: object) -> None:
+    raise AssertionError("This test called an LLM without installing a fake (use_fake_llm / use_fake_summary)")
 
 
 @pytest.fixture
@@ -35,6 +37,7 @@ def client(fake_store: Chroma, test_settings: Settings) -> Iterator[TestClient]:
     # Safety net: FastAPI builds dependencies even for requests that then fail validation, so without
     # this a test could construct the real Gemini chain. Tests that chat install a fake via use_fake_llm.
     app.dependency_overrides[get_rag_chain] = lambda: RunnableLambda(_no_real_llm)
+    app.dependency_overrides[get_summary_llm] = lambda: RunnableLambda(_no_real_llm)
     yield TestClient(app)
     app.dependency_overrides.clear()  # don't leak fakes into other tests
 
@@ -50,5 +53,25 @@ def use_fake_llm(fake_store: Chroma) -> Callable[[str, list[int]], None]:
         llm = RunnableLambda(lambda _prompt: LlmAnswer(answer=answer, used_chunks=used_chunks))
         chain = build_rag_chain(llm=llm, retriever=lambda q: fake_store.similarity_search(q, k=4))
         app.dependency_overrides[get_rag_chain] = lambda: chain
+
+    return install
+
+
+@pytest.fixture
+def use_fake_summary() -> Callable[[str, list[tuple[str, int]]], list]:
+    """Make /documents/{id}/summary use a fake LLM. Returns the list that collects the prompt messages it saw.
+
+    Usage in a test: seen = use_fake_summary("A QC manual.", [("Rejected lots go to quarantine.", 3)])
+    """
+
+    def install(overview: str, points: list[tuple[str, int]]) -> list:
+        seen: list = []
+
+        def respond(prompt_value) -> LlmSummary:
+            seen.extend(prompt_value.to_messages())
+            return LlmSummary(overview=overview, key_points=[KeyPoint(point=p, page=n) for p, n in points])
+
+        app.dependency_overrides[get_summary_llm] = lambda: RunnableLambda(respond)
+        return seen
 
     return install

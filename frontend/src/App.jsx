@@ -1,17 +1,28 @@
 import { useCallback, useEffect, useState } from "react";
-import { listDocuments } from "./api";
+import { askQuestion, listDocuments, summarizeDocument } from "./api";
 import Chat from "./components/Chat";
 import DocumentList from "./components/DocumentList";
 import UploadPanel from "./components/UploadPanel";
 import "./App.css";
 
 const REPO_URL = "https://github.com/akshats1/docassist";
+const NOT_FOUND = "I couldn't find this in the uploaded documents."; // the backend's fixed refusal sentence
 
-/** Owns the shared state (the document list) and passes it down, like a main window owning the model. */
+/** Very short or "explain it"-style questions can't be answered by search; for those we point to Summarize. */
+function isVague(question) {
+  return question.trim().split(/\s+/).length <= 3 || /\b(explain|summari[sz]e|summary|overview)\b/i.test(question);
+}
+
+/**
+ * Owns the shared state — the documents and the conversation — and passes it down, like a main window owning
+ * the model. The document list (Summarize buttons) and the chat both add to the same conversation.
+ */
 export default function App() {
   const [documents, setDocuments] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(null);
+  const [messages, setMessages] = useState([]); // [{role, text?, sources?, notFound?, vague?, error?, summary?}]
+  const [busy, setBusy] = useState(null); // null, or what we're doing, e.g. "Searching your documents…"
 
   const refresh = useCallback(async () => {
     try {
@@ -27,6 +38,34 @@ export default function App() {
   useEffect(() => {
     refresh(); // load the list once when the page opens
   }, [refresh]);
+
+  /** Show the request in the chat, call the API, then show the reply (or the error). One at a time. */
+  async function run(request, busyText, call) {
+    if (busy) return;
+    setMessages((m) => [...m, { role: "user", text: request }]);
+    setBusy(busyText);
+    try {
+      const reply = await call();
+      setMessages((m) => [...m, reply]);
+    } catch (err) {
+      setMessages((m) => [...m, { role: "assistant", text: err.message, error: true }]);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const ask = (question) =>
+    run(question, "Searching your documents…", async () => {
+      const { answer, sources } = await askQuestion(question);
+      const notFound = answer.trim() === NOT_FOUND;
+      return { role: "assistant", text: answer, sources, notFound, vague: notFound && isVague(question) };
+    });
+
+  const summarize = (id) =>
+    run(`Summarize ${id}`, `Reading all of ${id}…`, async () => ({
+      role: "assistant",
+      summary: await summarizeDocument(id),
+    }));
 
   return (
     <div className="app">
@@ -54,9 +93,22 @@ export default function App() {
       <main className="layout">
         <aside className="sidebar">
           <UploadPanel onUploaded={refresh} />
-          <DocumentList documents={documents} loaded={loaded} onDeleted={refresh} />
+          <DocumentList
+            documents={documents}
+            loaded={loaded}
+            busy={Boolean(busy)}
+            onDeleted={refresh}
+            onSummarize={summarize}
+          />
         </aside>
-        <Chat documents={documents} />
+        <Chat
+          documents={documents}
+          messages={messages}
+          busy={busy}
+          onAsk={ask}
+          onSummarize={summarize}
+          onClear={() => setMessages([])}
+        />
       </main>
 
       <footer className="footer">

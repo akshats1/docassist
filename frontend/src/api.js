@@ -45,6 +45,11 @@ export function askQuestion(question) {
   });
 }
 
+/** POST /documents/{id}/summary -> {document, overview, key_points: [{point, page}], pages_summarized, truncated} */
+export function summarizeDocument(id) {
+  return request(`/documents/${encodeURIComponent(id)}/summary`, { method: "POST" });
+}
+
 /** URL that opens the stored PDF at a page in the browser's built-in viewer. */
 export function documentPageUrl(id, page) {
   return `${API_URL}/documents/${encodeURIComponent(id)}/file#page=${page}`;

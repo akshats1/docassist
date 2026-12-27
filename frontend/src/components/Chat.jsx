@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { askQuestion, documentPageUrl } from "../api";
+import { documentPageUrl } from "../api";
 
-const NOT_FOUND = "I couldn't find this in the uploaded documents."; // the backend's fixed refusal sentence
 const SAMPLE = "sample_qc_manual.pdf";
 const SAMPLE_QUESTIONS = [
   "What happens to rejected lots?",
@@ -39,13 +38,42 @@ function Sources({ sources }) {
   );
 }
 
-/** Ask questions; answers come with page sources. */
-export default function Chat({ documents }) {
+/** A whole-document summary: overview, then key points that each link to their page. */
+function Summary({ summary }) {
+  const { document, overview, key_points: points, pages_summarized: pages, truncated } = summary;
+  return (
+    <>
+      <span className="summary-label">Summary · {document}</span>
+      <p>{overview}</p>
+      {points.length > 0 && (
+        <ul className="key-points">
+          {points.map((kp, i) => (
+            <li key={i}>
+              {kp.point}{" "}
+              <a
+                className="chip page-chip"
+                href={documentPageUrl(document, kp.page)}
+                target="_blank"
+                rel="noreferrer"
+                title="Open the PDF at this page"
+              >
+                p.{kp.page}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {truncated && <p className="tip">Long document: this summary covers the first {pages} pages.</p>}
+    </>
+  );
+}
+
+/** The conversation (owned by App) plus the question box. */
+export default function Chat({ documents, messages, busy, onAsk, onSummarize, onClear }) {
   const [question, setQuestion] = useState("");
-  const [messages, setMessages] = useState([]); // [{role, text, sources?, notFound?, error?}]
-  const [busy, setBusy] = useState(false);
   const inputRef = useRef(null);
   const endRef = useRef(null);
+  const wasBusy = useRef(false);
   const disabled = documents.length === 0;
   const hasSample = documents.some((d) => d.id === SAMPLE);
 
@@ -53,22 +81,18 @@ export default function Chat({ documents }) {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); // keep the newest message in view
   }, [messages, busy]);
 
-  async function send(text) {
-    const q = text.trim();
+  useEffect(() => {
+    // When a reply arrives: ready for the next question on desktop; on phones focusing would pop the keyboard up
+    if (wasBusy.current && !busy && !window.matchMedia("(pointer: coarse)").matches) inputRef.current?.focus();
+    wasBusy.current = Boolean(busy);
+  }, [busy]);
+
+  function submit(e) {
+    e.preventDefault(); // stop the browser reloading the page on submit
+    const q = question.trim();
     if (q.length < 3 || busy || disabled) return;
-    setMessages((m) => [...m, { role: "user", text: q }]);
     setQuestion("");
-    setBusy(true);
-    try {
-      const { answer, sources } = await askQuestion(q);
-      setMessages((m) => [...m, { role: "assistant", text: answer, sources, notFound: answer.trim() === NOT_FOUND }]);
-    } catch (err) {
-      setMessages((m) => [...m, { role: "assistant", text: err.message, error: true }]);
-    } finally {
-      setBusy(false);
-      // Ready for the next question on desktop; on phones focusing would pop the keyboard up over the answer
-      if (!window.matchMedia("(pointer: coarse)").matches) inputRef.current?.focus();
-    }
+    onAsk(q);
   }
 
   return (
@@ -76,7 +100,7 @@ export default function Chat({ documents }) {
       <div className="chat-header">
         <h2>Ask a question</h2>
         {messages.length > 0 && (
-          <button className="link-btn" onClick={() => setMessages([])} disabled={busy}>
+          <button className="link-btn" onClick={onClear} disabled={Boolean(busy)}>
             Clear chat
           </button>
         )}
@@ -90,12 +114,18 @@ export default function Chat({ documents }) {
             ) : (
               <>
                 <p className="empty-title">Ask anything about your documents</p>
-                <p className="muted">Answers come only from your PDFs — with the pages they came from.</p>
+                <p className="muted">
+                  Answers come only from your PDFs — with the pages they came from. For an overview, press
+                  “Summarize” next to a document.
+                </p>
                 {hasSample && (
                   <div className="suggestions">
-                    <span className="muted small">Try the sample manual:</span>
+                    <button className="suggestion primary" onClick={() => onSummarize(SAMPLE)}>
+                      ✨ Summarize the sample manual
+                    </button>
+                    <span className="muted small">or ask it:</span>
                     {SAMPLE_QUESTIONS.map((q) => (
-                      <button key={q} className="suggestion" onClick={() => send(q)}>
+                      <button key={q} className="suggestion" onClick={() => onAsk(q)}>
                         {q}
                       </button>
                     ))}
@@ -109,12 +139,26 @@ export default function Chat({ documents }) {
         {messages.map((msg, i) => (
           <div
             key={i}
-            className={`msg ${msg.role}${msg.error ? " error" : ""}${msg.notFound ? " not-found" : ""}`}
+            className={`msg ${msg.role}${msg.error ? " error" : ""}${msg.notFound ? " not-found" : ""}${
+              msg.summary ? " summary" : ""
+            }`}
           >
-            {msg.notFound && <span className="not-found-label">Not in your documents</span>}
-            <p>{msg.text}</p>
-            {msg.notFound && <p className="tip">Tip: rephrase the question, or check that the right PDF is uploaded.</p>}
-            {msg.sources?.length > 0 && <Sources sources={msg.sources} />}
+            {msg.summary ? (
+              <Summary summary={msg.summary} />
+            ) : (
+              <>
+                {msg.notFound && <span className="not-found-label">Not in your documents</span>}
+                <p>{msg.text}</p>
+                {msg.notFound && (
+                  <p className="tip">
+                    {msg.vague
+                      ? "Want an overview? Press “Summarize” next to a document. For a question, name the topic — e.g. “What were the test results?”"
+                      : "Tip: rephrase the question, or check that the right PDF is uploaded."}
+                  </p>
+                )}
+                {msg.sources?.length > 0 && <Sources sources={msg.sources} />}
+              </>
+            )}
           </div>
         ))}
 
@@ -125,19 +169,13 @@ export default function Chat({ documents }) {
               <i />
               <i />
             </span>
-            Searching your documents…
+            {busy}
           </div>
         )}
         <div ref={endRef} />
       </div>
 
-      <form
-        className="composer"
-        onSubmit={(e) => {
-          e.preventDefault(); // stop the browser reloading the page on submit
-          send(question);
-        }}
-      >
+      <form className="composer" onSubmit={submit}>
         <input
           ref={inputRef}
           value={question}
@@ -147,7 +185,7 @@ export default function Chat({ documents }) {
           disabled={disabled}
           aria-label="Your question"
         />
-        <button type="submit" disabled={disabled || busy || question.trim().length < 3}>
+        <button type="submit" disabled={disabled || Boolean(busy) || question.trim().length < 3}>
           Ask
         </button>
       </form>

@@ -15,10 +15,12 @@ citations**. If the documents don't contain the answer, DocAssist says so instea
 
 - **Grounded answers with citations.** Every answer lists `{document, page, snippet}`; each source links
   to the PDF opened at that page.
+- **Whole-document summaries.** "Summarize" sends the entire PDF (not just the top-k chunks) and returns key
+  points that each link to their page; page numbers the model invents are dropped by the code.
 - **Refuses instead of guessing.** Off-topic questions get "I couldn't find this in the uploaded
   documents." and no sources.
 - **Upload hygiene.** Size limit enforced while reading, `%PDF-` content check, sanitised file names.
-- **Offline tests.** 29 backend tests run in seconds with a fake LLM and fake embeddings — no API key, no cost.
+- **Offline tests.** 40 backend tests run in seconds with a fake LLM and fake embeddings — no API key, no cost.
 - **Measured retrieval.** A small eval set (10 questions on a 5-page test manual) reports hit@1 90 %,
   hit@3 100 %, MRR 0.95 — an easy set for now; a longer real PDF and a reranker are planned.
 
@@ -96,7 +98,7 @@ The free Gemini tier may use prompts for training — only upload public, non-co
 
 ```bash
 cd backend && source .venv/bin/activate
-pytest -q                         # 29 tests, offline (fake LLM + fake embeddings)
+pytest -q                         # 40 tests, offline (fake LLM + fake embeddings)
 ruff check . && ruff format --check .
 cd .. && backend/.venv/bin/python scripts/eval.py   # retrieval eval (hit@k, MRR), no LLM calls
 ```
@@ -129,6 +131,7 @@ All endpoints are under `/api/v1`; errors always have the shape `{"detail": "...
 | `POST` | `/documents` | Upload a PDF (multipart `file`) → `{id, chunks, pages_with_text}` |
 | `GET` | `/documents` | List indexed documents |
 | `GET` | `/documents/{id}/file` | The stored PDF (inline), for citation links |
+| `POST` | `/documents/{id}/summary` | Whole-document overview + key points, each with its page |
 | `DELETE` | `/documents/{id}` | Remove a document's chunks and file |
 | `POST` | `/chat` | `{question}` → `{answer, sources: [{document, page, snippet}]}` |
 
