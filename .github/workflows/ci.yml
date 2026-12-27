@@ -1,0 +1,97 @@
+name: CI
+
+# Every pull request runs the checks; a push to main (= a merged PR) also builds and publishes images.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Least privilege: jobs can only read the repo unless they ask for more.
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the older, now pointless run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install "ruff>=0.17,<0.18"
+      - run: ruff check backend scripts
+      - run: ruff format --check backend scripts
+
+  test:
+    name: Tests (pytest)
+    runs-on: ubuntu-latest
+    env:
+      GOOGLE_API_KEY: "" # proves the tests need no API key (fake LLM + fake embeddings)
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Unit tests
+        run: pytest tests/unit -q
+      - name: Integration tests (API via TestClient)
+        run: pytest tests/integration -q
+
+  frontend:
+    name: Frontend (eslint + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  images:
+    name: Build and push images (main only)
+    needs: [lint, test, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # push to GitHub Container Registry
+    strategy:
+      matrix:
+        service: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }} # built-in, short-lived; no secret to manage
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.service }}
+          push: true
+          # Commit SHA = exactly which code is in the image (deploy/rollback by SHA); latest = newest main
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/docassist-${{ matrix.service }}:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/docassist-${{ matrix.service }}:latest
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
