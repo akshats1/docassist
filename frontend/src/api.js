@@ -1,6 +1,7 @@
 // All calls to the DocAssist API live here; components never call fetch() directly.
 // VITE_API_URL comes from frontend/.env (baked in at build time — never put secrets there).
 export const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000/api/v1";
+export const MAX_UPLOAD_MB = 10; // checked in the browser for quick feedback; the API enforces it too
 
 /** fetch() + our error shape: non-2xx responses become an Error carrying the API's "detail" text. */
 async function request(path, options = {}) {
@@ -8,7 +9,7 @@ async function request(path, options = {}) {
   try {
     res = await fetch(`${API_URL}${path}`, options);
   } catch {
-    throw new Error("Cannot reach the API — is the backend running on port 8000?");
+    throw new Error("Can't reach DocAssist right now. Check your connection and try again.");
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

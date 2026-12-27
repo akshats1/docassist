@@ -3,11 +3,13 @@
 from collections.abc import Callable
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from langchain_core.exceptions import ModelRateLimitError
 from langchain_core.runnables import RunnableLambda
+from pypdf import PdfWriter
 
-from app.config import Settings
+from app.config import Settings, get_settings
 from app.dependencies import get_rag_chain
 from app.main import app
 from app.rag import NOT_FOUND
@@ -41,7 +43,7 @@ def test_upload_indexes_pdf_and_saves_file(client: TestClient, sample_pdf: Path,
     r = upload(client, sample_pdf)
 
     assert r.status_code == 201
-    assert r.json() == {"id": "sample_qc_manual.pdf", "chunks": 5, "pages_with_text": 5}
+    assert r.json() == {"id": "sample_qc_manual.pdf", "chunks": 5, "pages_with_text": 5, "protected": False}
     assert (test_settings.upload_dir / "sample_qc_manual.pdf").exists()
 
 
@@ -51,7 +53,7 @@ def test_list_shows_uploaded_documents(client: TestClient, sample_pdf: Path) -> 
     r = client.get(f"{API}/documents")
 
     assert r.status_code == 200
-    assert r.json() == {"documents": [{"id": "sample_qc_manual.pdf", "chunks": 5}]}
+    assert r.json() == {"documents": [{"id": "sample_qc_manual.pdf", "chunks": 5, "protected": False}]}
 
 
 def test_reupload_replaces_instead_of_duplicating(client: TestClient, sample_pdf: Path) -> None:
@@ -99,6 +101,22 @@ def test_too_large_upload_is_rejected(client: TestClient, tmp_path: Path, test_s
     assert not (test_settings.upload_dir / "big.pdf").exists()  # nothing saved
 
 
+def test_failed_reupload_keeps_the_working_version(client: TestClient, sample_pdf: Path, tmp_path: Path) -> None:
+    upload(client, sample_pdf)
+    blank = tmp_path / "sample_qc_manual.pdf"  # same name, but a PDF without any text (like a scan)
+    writer = PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    with blank.open("wb") as f:
+        writer.write(f)
+
+    r = upload(client, blank)
+
+    assert r.status_code == 422
+    # the earlier, working version must still be served and searchable
+    assert client.get(f"{API}/documents/sample_qc_manual.pdf/file").content == sample_pdf.read_bytes()
+    assert client.get(f"{API}/documents").json()["documents"][0]["chunks"] == 5
+
+
 def test_delete_removes_chunks_and_file(client: TestClient, sample_pdf: Path, test_settings: Settings) -> None:
     upload(client, sample_pdf)
 
@@ -122,6 +140,35 @@ def test_document_file_is_served_inline_for_citation_links(client: TestClient, s
 
 def test_document_file_unknown_returns_404(client: TestClient) -> None:
     assert client.get(f"{API}/documents/nope.pdf/file").status_code == 404
+
+
+@pytest.fixture
+def protect_sample(client: TestClient, test_settings: Settings) -> None:
+    """Make the sample manual a protected demo document (like PROTECTED_DOCUMENTS on the live server)."""
+    protected = test_settings.model_copy(update={"protected_documents": "sample_qc_manual.pdf"})
+    app.dependency_overrides[get_settings] = lambda: protected
+
+
+def test_protected_sample_is_flagged_and_cannot_be_deleted(
+    client: TestClient, sample_pdf: Path, protect_sample: None
+) -> None:
+    assert upload(client, sample_pdf).status_code == 201  # seeding the demo: the first upload is allowed
+
+    assert client.get(f"{API}/documents").json()["documents"][0]["protected"] is True
+    r = client.delete(f"{API}/documents/sample_qc_manual.pdf")
+
+    assert r.status_code == 403
+    assert "protected" in r.json()["detail"]
+    assert client.get(f"{API}/documents").json()["documents"][0]["id"] == "sample_qc_manual.pdf"  # still there
+
+
+def test_protected_sample_cannot_be_overwritten(client: TestClient, sample_pdf: Path, protect_sample: None) -> None:
+    upload(client, sample_pdf)
+
+    r = upload(client, sample_pdf)
+
+    assert r.status_code == 409
+    assert "protected" in r.json()["detail"]
 
 
 def test_delete_unknown_document_returns_404(client: TestClient) -> None:
