@@ -1,0 +1,50 @@
+// All calls to the DocAssist API live here; components never call fetch() directly.
+// VITE_API_URL comes from frontend/.env (baked in at build time — never put secrets there).
+export const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000/api/v1";
+
+/** fetch() + our error shape: non-2xx responses become an Error carrying the API's "detail" text. */
+async function request(path, options = {}) {
+  let res;
+  try {
+    res = await fetch(`${API_URL}${path}`, options);
+  } catch {
+    throw new Error("Cannot reach the API — is the backend running on port 8000?");
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail ?? `Request failed (${res.status})`);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+/** GET /documents -> [{id, chunks}] */
+export async function listDocuments() {
+  const data = await request("/documents");
+  return data.documents;
+}
+
+/** POST /documents (multipart form, like curl -F file=@x.pdf) -> {id, chunks, pages_with_text} */
+export function uploadDocument(file) {
+  const form = new FormData();
+  form.append("file", file);
+  return request("/documents", { method: "POST", body: form }); // browser sets the multipart header
+}
+
+/** DELETE /documents/{id} */
+export function deleteDocument(id) {
+  return request(`/documents/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+/** POST /chat -> {answer, sources: [{document, page, snippet}]} */
+export function askQuestion(question) {
+  return request("/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question }),
+  });
+}
+
+/** URL that opens the stored PDF at a page in the browser's built-in viewer. */
+export function documentPageUrl(id, page) {
+  return `${API_URL}/documents/${encodeURIComponent(id)}/file#page=${page}`;
+}

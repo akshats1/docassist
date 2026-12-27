@@ -109,6 +109,21 @@ def test_delete_removes_chunks_and_file(client: TestClient, sample_pdf: Path, te
     assert not (test_settings.upload_dir / "sample_qc_manual.pdf").exists()
 
 
+def test_document_file_is_served_inline_for_citation_links(client: TestClient, sample_pdf: Path) -> None:
+    upload(client, sample_pdf)
+
+    r = client.get(f"{API}/documents/sample_qc_manual.pdf/file")
+
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "application/pdf"
+    assert r.headers["content-disposition"].startswith("inline")
+    assert r.content == sample_pdf.read_bytes()
+
+
+def test_document_file_unknown_returns_404(client: TestClient) -> None:
+    assert client.get(f"{API}/documents/nope.pdf/file").status_code == 404
+
+
 def test_delete_unknown_document_returns_404(client: TestClient) -> None:
     r = client.delete(f"{API}/documents/nope.pdf")
 

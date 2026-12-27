@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse
 from pypdf.errors import PdfReadError
 
 from app.dependencies import SettingsDep, StoreDep
@@ -67,6 +68,15 @@ def upload_document(
 def get_documents(store: StoreDep) -> DocumentList:
     """List indexed documents with their chunk counts."""
     return DocumentList(documents=[DocumentInfo(id=n, chunks=c) for n, c in list_documents(store).items()])
+
+
+@router.get("/{doc_id}/file", response_class=FileResponse)
+def get_document_file(doc_id: str, settings: SettingsDep) -> FileResponse:
+    """Serve the stored PDF inline, so a citation link like .../file#page=3 opens at that page."""
+    path = settings.upload_dir / Path(doc_id).name  # .name: no '../' tricks
+    if not path.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Document {doc_id!r} not found")
+    return FileResponse(path, media_type="application/pdf", filename=path.name, content_disposition_type="inline")
 
 
 @router.delete("/{doc_id}", status_code=status.HTTP_204_NO_CONTENT)
