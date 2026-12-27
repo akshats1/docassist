@@ -1,6 +1,7 @@
 """POST/GET/DELETE /documents — upload (validate -> save -> index), list and delete PDFs."""
 
 import re
+import tempfile
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, UploadFile, status
@@ -41,33 +42,41 @@ def upload_document(
     store: StoreDep,
     settings: SettingsDep,
 ) -> UploadResponse:
-    """Upload a PDF. Re-uploading the same file name replaces the old version."""
+    """Upload a PDF. Re-uploading the same file name replaces the old version (except protected samples)."""
     name = safe_filename(file.filename)
+    protected = name in settings.protected_document_set
+    if protected and name in list_documents(store):  # the first upload (seeding the demo) is allowed
+        raise HTTPException(status.HTTP_409_CONFLICT, f"{name!r} is a protected sample; rename your file")
     data = read_limited(file, settings.max_upload_mb * 2**20)
     if not data.startswith(b"%PDF-"):  # check the content, not just the extension
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "File is not a valid PDF")
 
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
-    path = settings.upload_dir / name
-    path.write_bytes(data)
-    try:
-        pages = len(load_pdf(path))
-        chunks = index_pdf(path, store=store)
-    except PdfReadError as err:
-        path.unlink(missing_ok=True)
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "File is not a readable PDF") from err
-    if chunks == 0:
-        path.unlink(missing_ok=True)
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "No text found in the PDF (scanned image PDFs need OCR)"
-        )
-    return UploadResponse(id=name, chunks=chunks, pages_with_text=pages)
+    # Index a temporary copy first and only then move it into place: a broken re-upload must never destroy the
+    # working version, and any failure (even an unexpected one) leaves no orphan file behind.
+    with tempfile.TemporaryDirectory(dir=settings.upload_dir) as tmp:
+        tmp_path = Path(tmp) / name  # same file name -> same document id in the chunk metadata
+        tmp_path.write_bytes(data)
+        try:
+            pages = len(load_pdf(tmp_path))
+            chunks = index_pdf(tmp_path, store=store)  # replaces old chunks only when there are new ones
+        except PdfReadError as err:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "File is not a readable PDF") from err
+        if chunks == 0:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "No text found in the PDF (scanned image PDFs need OCR)"
+            )
+        tmp_path.replace(settings.upload_dir / name)  # atomic rename on the same disk
+    return UploadResponse(id=name, chunks=chunks, pages_with_text=pages, protected=protected)
 
 
 @router.get("", response_model=DocumentList)
-def get_documents(store: StoreDep) -> DocumentList:
-    """List indexed documents with their chunk counts."""
-    return DocumentList(documents=[DocumentInfo(id=n, chunks=c) for n, c in list_documents(store).items()])
+def get_documents(store: StoreDep, settings: SettingsDep) -> DocumentList:
+    """List indexed documents with their chunk counts; protected samples are flagged."""
+    protected = settings.protected_document_set
+    return DocumentList(
+        documents=[DocumentInfo(id=n, chunks=c, protected=n in protected) for n, c in list_documents(store).items()]
+    )
 
 
 @router.get("/{doc_id}/file", response_class=FileResponse)
@@ -85,7 +94,9 @@ def remove_document(
     store: StoreDep,
     settings: SettingsDep,
 ) -> None:
-    """Delete a document's chunks and its stored file."""
+    """Delete a document's chunks and its stored file (protected samples can't be deleted)."""
+    if doc_id in settings.protected_document_set:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"{doc_id!r} is a protected sample and can't be deleted")
     if delete_document(doc_id, store) == 0:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Document {doc_id!r} not found")
     (settings.upload_dir / Path(doc_id).name).unlink(missing_ok=True)

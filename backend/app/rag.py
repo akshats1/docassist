@@ -72,13 +72,20 @@ def format_context(docs: list[Document]) -> str:
 
 
 def build_sources(docs: list[Document], used_chunks: list[int], snippet_chars: int = 200) -> list[Source]:
-    """Map the chunk numbers the model used back to real metadata; ignore invalid numbers."""
-    sources = []
-    for number in dict.fromkeys(used_chunks):  # de-duplicate, keep order
+    """Map the chunk numbers the model used back to real metadata; ignore invalid numbers.
+
+    One source per (document, page): a page split into several chunks is cited once, with its first snippet.
+    """
+    sources, seen_pages = [], set()
+    for number in dict.fromkeys(used_chunks):  # de-duplicate numbers, keep order
         if 1 <= number <= len(docs):
             doc = docs[number - 1]
+            page = (doc.metadata["document"], doc.metadata["page"])
+            if page in seen_pages:
+                continue
+            seen_pages.add(page)
             snippet = " ".join(doc.page_content.split())[:snippet_chars]
-            sources.append(Source(document=doc.metadata["document"], page=doc.metadata["page"], snippet=snippet))
+            sources.append(Source(document=page[0], page=page[1], snippet=snippet))
     return sources
 
 

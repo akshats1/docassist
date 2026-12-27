@@ -19,5 +19,5 @@ fi
 compose() { docker compose --env-file deploy.env -f docker-compose.prod.yml "$@"; }
 compose pull --quiet
 compose up -d --remove-orphans --wait --wait-timeout 180 # fails if the backend never becomes healthy
-docker image prune -f >/dev/null                          # drop old image versions (small disk)
+docker image prune -af >/dev/null                         # drop images no container uses, incl. old versions (GHCR keeps them for rollbacks)
 compose ps --format 'table {{.Service}}\t{{.Image}}\t{{.Status}}'

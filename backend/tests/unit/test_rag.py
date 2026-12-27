@@ -40,6 +40,18 @@ def test_build_sources_ignores_invented_and_repeated_chunk_numbers(docs: list[Do
     assert [s.page for s in sources] == [3]  # only chunk 1 is real; 0, 9, -2 don't exist
 
 
+def test_build_sources_merges_chunks_from_the_same_page() -> None:
+    # Real pages often split into 2-3 chunks; citing two of them must not show "p.3" twice.
+    docs = [
+        Document(page_content="First half of page 3.", metadata={"document": "manual.pdf", "page": 3}),
+        Document(page_content="Second half of page 3.", metadata={"document": "manual.pdf", "page": 3}),
+    ]
+
+    sources = build_sources(docs, [1, 2])
+
+    assert [(s.page, s.snippet) for s in sources] == [(3, "First half of page 3.")]
+
+
 def test_chain_returns_answer_with_sources_built_from_metadata(docs: list[Document]) -> None:
     chain = build_rag_chain(llm=fake_llm("They go to quarantine.", [1, 3]), retriever=lambda q: docs)
 

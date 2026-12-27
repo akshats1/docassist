@@ -36,6 +36,8 @@ class Settings(BaseSettings):
 
     # API
     cors_origins: str = "http://localhost:5173"  # comma-separated
+    # Demo: file names visitors can't delete or overwrite, e.g. the sample manual (comma-separated)
+    protected_documents: str = ""
 
     @model_validator(mode="after")
     def _check(self) -> "Settings":
@@ -52,6 +54,11 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         """CORS_ORIGINS split into a list."""
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def protected_document_set(self) -> set[str]:
+        """PROTECTED_DOCUMENTS as a set of file names."""
+        return {name.strip() for name in self.protected_documents.split(",") if name.strip()}
 
 
 @lru_cache

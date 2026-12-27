@@ -16,6 +16,7 @@ class HealthResponse(BaseModel):
 class DocumentInfo(BaseModel):
     id: str = Field(description="Document id = file name", examples=["sample_qc_manual.pdf"])
     chunks: int
+    protected: bool = Field(False, description="Demo sample that can't be deleted or overwritten")
 
 
 class DocumentList(BaseModel):
