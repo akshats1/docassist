@@ -8,21 +8,55 @@ citations**. If the documents don't contain the answer, DocAssist says so instea
 
 **Live demo:** <https://52-66-177-67.sslip.io> (login on request) — deployed automatically from `main`.
 
-**Stack:** LangChain (LCEL) · Google Gemini · fastembed · Chroma · FastAPI · React + Vite · pytest · Docker
-· GitHub Actions · AWS EC2 · Caddy
+<p align="center">
+  <img src="docs/images/demo.gif" width="860"
+       alt="Asking a question and getting an answer with page citations, summarizing the whole document, and an off-topic question being refused">
+</p>
+
+## Why
+
+Everyday answers — *what happens to a rejected lot? who approves an exception? how fast must a supplier
+respond?* — are buried in long PDFs: manuals, SOPs, policies, reports. Keyword search fails when the document
+uses different words ("rejected lots" vs. "nonconforming material"), and a general chatbot will confidently
+make up an answer. DocAssist answers **only from your documents** and shows **the page each answer came
+from**, so every answer can be checked in one click — and when the documents don't say, it says so.
 
 ## Features
 
-- **Grounded answers with citations.** Every answer lists `{document, page, snippet}`; each source links
-  to the PDF opened at that page.
+- **Grounded answers with citations.** Every answer lists `{document, page, snippet}`; each source opens the
+  PDF at that page.
 - **Whole-document summaries.** "Summarize" sends the entire PDF (not just the top-k chunks) and returns key
   points that each link to their page; page numbers the model invents are dropped by the code.
-- **Refuses instead of guessing.** Off-topic questions get "I couldn't find this in the uploaded
-  documents." and no sources.
-- **Upload hygiene.** Size limit enforced while reading, `%PDF-` content check, sanitised file names.
+- **Refuses instead of guessing.** Off-topic questions get "I couldn't find this in the uploaded documents."
+  and no sources.
+- **Made for first-time users.** Drag-and-drop upload, example questions, dark mode, and a phone layout with
+  finger-sized targets.
+- **Safe to share.** Upload checks (size limit while reading, `%PDF-` content check, sanitised names), a
+  protected sample document, a demo login, HTTPS.
 - **Offline tests.** 40 backend tests run in seconds with a fake LLM and fake embeddings — no API key, no cost.
 - **Measured retrieval.** A small eval set (10 questions on a 5-page test manual) reports hit@1 90 %,
   hit@3 100 %, MRR 0.95 — an easy set for now; a longer real PDF and a reranker are planned.
+
+| Dark mode | Phone |
+|---|---|
+| <img src="docs/images/summary-dark.png" width="520" alt="A whole-document summary with page chips, in dark mode"> | <img src="docs/images/mobile.png" width="250" alt="An answer with page citations on a phone"> |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    user(["Browser"]) -- "HTTPS" --> caddy
+    subgraph ec2["AWS EC2 t3.small · Docker Compose"]
+        caddy["Caddy<br/>TLS + demo login"] --> nginx["nginx<br/>React build"]
+        nginx -- "/api/*" --> api["FastAPI<br/>LangChain RAG"]
+        api --> emb["fastembed<br/>local embeddings"]
+        api --> chroma[("Chroma + PDFs<br/>Docker volume")]
+    end
+    api -- "question +<br/>top-4 chunks" --> gemini["Google<br/>Gemini API"]
+```
+
+The browser only ever talks to Caddy (ports 80/443). Embeddings run locally on the server's CPU, so only the
+final question and its 4 retrieved chunks — or, for a summary, one document — are sent to the LLM.
 
 ## How it works
 
@@ -46,17 +80,23 @@ flowchart LR
    return the numbers of the chunks it used, or a fixed refusal sentence.
 4. **Cite:** the code (not the model) turns chunk numbers into `{document, page, snippet}` from the stored
    metadata, so a page number can't be invented. Invalid numbers are ignored; refusals get no sources.
+5. **Summarize** (separate path): "explain this PDF" has nothing specific to search for, so the whole text is
+   sent with `[Page N]` markers; key points citing pages that don't exist are dropped.
 
 ## Design decisions
 
 | Decision | Why | Alternative |
 |---|---|---|
 | Citations built from metadata, not generated | Models can invent page numbers; metadata can't | Ask the model to write citations |
+| Two paths: RAG for questions, whole text for summaries | Top-k chunks can't summarize a document; small PDFs fit in context | RAG only; map-reduce summaries for very large PDFs |
 | Local embeddings (fastembed, ONNX, CPU) | Free, no rate limits on ingest, 65 MB model | Provider embedding API |
 | Chroma, persisted to disk | Zero setup, fine for thousands of chunks | FAISS, pgvector |
 | `LLM_PROVIDER` / `LLM_MODEL` in config | Switching Gemini ↔ Anthropic/OpenAI is one setting | Hard-coded client |
-| Fakes injected in tests (`dependency_overrides`) | Tests check *our* code, run offline in CI | Calling the real API in tests |
-| Sync `def` endpoints | LLM/embedding calls block; FastAPI runs them in a thread pool | `async def` + blocking call (freezes the loop) |
+| Fakes injected in tests (`dependency_overrides`) | Tests check *our* code and run offline in CI | Calling the real API in tests |
+| Sync `def` endpoints | LLM/embedding calls block; FastAPI runs them in a thread pool | `async def` + blocking call (freezes the event loop) |
+| One EC2 instance + Docker Compose | Cheapest setup that is still reproducible (same images as CI) | ECS/Fargate, Kubernetes (k3s) |
+| Caddy for HTTPS | Certificates issued and renewed automatically; a 20-line config | nginx + certbot + a cron job |
+| Deploy by commit SHA | The server runs exactly what CI tested; rollback = redeploy an older SHA | A moving `latest` tag |
 
 ## Run with Docker
 
@@ -67,9 +107,9 @@ docker compose down               # stop (data stays in the docassist-data volum
 ```
 
 Two containers: **nginx** serves the React build and forwards `/api/` to the **backend** over the compose
-network (one origin, so no CORS). The backend image (790 MB) has the embedding model baked in and runs as
-a non-root user; the API key is passed at run time from `.env`, never built into an image. The frontend
-image is 48 MB (multi-stage: Node builds, nginx serves).
+network (one origin, so no CORS). The backend image has the embedding model baked in and runs as a non-root
+user; the API key is passed at run time from `.env`, never built into an image. The frontend image is ~50 MB
+(multi-stage: Node builds, nginx serves).
 
 ## Run locally (without Docker)
 
@@ -105,21 +145,46 @@ cd .. && backend/.venv/bin/python scripts/eval.py   # retrieval eval (hit@k, MRR
 
 ## Deployment
 
-```
-merged PR on main
-  └─ CI: lint · tests · frontend build ──> images pushed to GHCR, tagged with the commit SHA
-       └─ Deploy: SSH into EC2 ──> deploy.sh <sha>: pull, restart, wait until healthy ──> smoke test
+```mermaid
+flowchart LR
+    pr["Pull request"] --> ci["CI<br/>ruff · pytest · build"]
+    ci -- "on main" --> ghcr[("GHCR<br/>images by SHA")]
+    ghcr --> deploy["Deploy<br/>SSH + deploy key"]
+    deploy --> server["EC2<br/>deploy.sh &lt;sha&gt;"]
+    server --> smoke["Smoke test<br/>/health"]
 ```
 
-- **Server:** one AWS EC2 t3.small (Ubuntu 24.04) with an Elastic IP; the security group opens only 22, 80
-  and 443. Docker Compose runs Caddy (HTTPS via Let's Encrypt, demo login) → nginx (React build) → FastAPI;
-  Chroma and the uploaded PDFs live in a Docker volume.
+- **Every PR** runs ruff, the 40 tests and the frontend build; `main` is protected, so nothing merges red.
+- **On merge**, CI pushes both images to GHCR tagged with the commit SHA; the Deploy workflow then SSHes into
+  EC2 and runs `deploy.sh <sha>`: pull, restart what changed, wait until healthy, remove old images.
 - **Nothing is built on the server:** it pulls the exact images CI tested. **Rollback** = run the Deploy
   workflow by hand with an earlier commit SHA.
 - **Secrets:** the Gemini key sits in a `chmod 600` env file on the server, never in git or an image. The SSH
   deploy key and the server's pinned host key are GitHub Actions secrets; the deploy key is `restrict`ed
   (no port forwarding, no interactive terminal).
-- **Cost control:** an AWS budget alert at $5/month; the instance is stopped when not demoing.
+
+## Cost
+
+| Item | Approx. cost (AWS Mumbai, on-demand) |
+|---|---|
+| EC2 t3.small | ≈ $0.022 / hour while running |
+| Public IPv4 (Elastic IP) | $0.005 / hour — also while the instance is stopped |
+| 25 GB gp3 disk | ≈ $2.3 / month |
+| Gemini (free tier), GitHub Actions + GHCR (public repo), Let's Encrypt | $0 |
+| **Total** | **≈ $0.75 / day while running · ≈ $6 / month while stopped** |
+
+Cost guards in the app: a small model with `max_tokens` 512, only the top-4 chunks per question, 10 MB uploads,
+summaries capped at 60k characters, and a health check that never calls the LLM. On AWS: a $5/month budget
+alert, and the instance is stopped when not demoing.
+
+## Limitations and next steps
+
+- Scanned PDFs (images of pages) are rejected — they would need OCR. The embedding model is English-only.
+- Each question sees only the 4 best-matching chunks, so retrieval can miss; the eval set is small and easy.
+  Next: a reranker, hybrid (keyword + vector) search, and a bigger eval set that runs in CI.
+- The chat has no memory between questions ("and what about…?"); summaries cover up to ~60k characters.
+- The demo shares one document space between visitors; there are no user accounts yet.
+- Also planned: streaming answers, LLM-as-judge evaluation of groundedness, guardrails, and agent tools.
 
 ## API
 
@@ -128,22 +193,23 @@ All endpoints are under `/api/v1`; errors always have the shape `{"detail": "...
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/health` | Liveness, document count, model name (no LLM call) |
-| `POST` | `/documents` | Upload a PDF (multipart `file`) → `{id, chunks, pages_with_text}` |
+| `POST` | `/documents` | Upload a PDF (multipart `file`) → `{id, chunks, pages_with_text, protected}` |
 | `GET` | `/documents` | List indexed documents |
 | `GET` | `/documents/{id}/file` | The stored PDF (inline), for citation links |
 | `POST` | `/documents/{id}/summary` | Whole-document overview + key points, each with its page |
-| `DELETE` | `/documents/{id}` | Remove a document's chunks and file |
+| `DELETE` | `/documents/{id}` | Remove a document's chunks and file (protected samples: 403) |
 | `POST` | `/chat` | `{question}` → `{answer, sources: [{document, page, snippet}]}` |
 
 ## Project layout
 
 ```
-backend/app/        config, llm (models), ingest (PDF -> Chroma), rag (chain), routers/, schemas
+backend/app/        config, llm (models), ingest (PDF -> Chroma), rag (chain), summary, routers/, schemas
 backend/tests/      unit/ (functions, fake LLM) and integration/ (HTTP via TestClient)
 frontend/src/       api.js (all API calls) and components/ (upload, document list, chat)
 scripts/            LLM experiments (prompts, structured output, search) and the retrieval eval
 deploy/             production compose file, Caddyfile, server setup and deploy scripts
 .github/workflows/  ci.yml (lint, tests, images) and deploy.yml (deploy to EC2)
+docs/images/        README screenshots and demo GIF
 ```
 
 ## License
