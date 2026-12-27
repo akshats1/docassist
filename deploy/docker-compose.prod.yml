@@ -1,0 +1,55 @@
+# Production stack on the EC2 server. Nothing is built here: it pulls the images CI pushed to GHCR.
+#
+# The server folder (~/docassist) holds this file, Caddyfile, deploy.sh and two env files:
+#   .env        app settings + secrets (GOOGLE_API_KEY), chmod 600, never in git
+#   deploy.env  compose variables: IMAGE_TAG (commit SHA), SITE_ADDRESS (domain or :80)
+#
+#   docker compose --env-file deploy.env -f docker-compose.prod.yml up -d    (deploy.sh does this)
+
+x-logging: &logging # rotate container logs so they can't fill the disk over months
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  backend:
+    image: ghcr.io/akshats1/docassist-backend:${IMAGE_TAG:-latest}
+    env_file: .env
+    environment:
+      FASTEMBED_CACHE_DIR: /app/models # use the model baked into the image
+    volumes:
+      - docassist-data:/app/data # Chroma + uploaded PDFs survive deploys
+    restart: unless-stopped
+    logging: *logging
+
+  frontend:
+    image: ghcr.io/akshats1/docassist-frontend:${IMAGE_TAG:-latest}
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *logging
+
+  caddy:
+    image: caddy:2.11-alpine
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      BASIC_AUTH_USER: ${BASIC_AUTH_USER:?set BASIC_AUTH_USER in deploy.env}
+      BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:?set BASIC_AUTH_HASH in deploy.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data # TLS certificates: keep them (Let's Encrypt has rate limits)
+      - caddy-config:/config
+    depends_on:
+      - frontend
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  docassist-data:
+  caddy-data:
+  caddy-config:

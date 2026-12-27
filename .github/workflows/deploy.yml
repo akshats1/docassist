@@ -1,0 +1,66 @@
+name: Deploy
+
+# After CI succeeds on main (so the images for that commit are in GHCR), deploy that exact commit to EC2.
+# Also runnable by hand: Actions -> Deploy -> Run workflow, with an earlier commit SHA = rollback.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit SHA to deploy (empty = latest main)"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false # never stop a deploy halfway
+
+env:
+  SITE_URL: https://52-66-177-67.sslip.io
+
+jobs:
+  deploy:
+    name: Deploy to EC2
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://52-66-177-67.sslip.io
+    env:
+      SHA: ${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Check the commit SHA
+        run: '[[ "$SHA" =~ ^[0-9a-f]{7,40}$ ]] || { echo "not a commit SHA: $SHA"; exit 1; }'
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }} # deploy files from the same commit as the images
+
+      - name: Set up SSH (deploy key + pinned server fingerprint)
+        env:
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Copy deploy files and deploy
+        env:
+          TARGET: ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}
+        run: |
+          scp -i ~/.ssh/deploy_key deploy/docker-compose.prod.yml deploy/Caddyfile deploy/deploy.sh "$TARGET:docassist/"
+          ssh -i ~/.ssh/deploy_key "$TARGET" "docassist/deploy.sh $SHA"
+
+      - name: Smoke test (public health endpoint)
+        run: |
+          for i in $(seq 1 10); do
+            curl -fsS "$SITE_URL/api/v1/health" && exit 0
+            sleep 6
+          done
+          echo "site did not become healthy"; exit 1

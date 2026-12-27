@@ -1,12 +1,15 @@
 # DocAssist
 
+[![CI](https://github.com/akshats1/docassist/actions/workflows/ci.yml/badge.svg)](https://github.com/akshats1/docassist/actions/workflows/ci.yml)
+[![Deploy](https://github.com/akshats1/docassist/actions/workflows/deploy.yml/badge.svg)](https://github.com/akshats1/docassist/actions/workflows/deploy.yml)
+
 Upload PDFs, ask questions in plain language, and get answers grounded in the documents, **with page
 citations**. If the documents don't contain the answer, DocAssist says so instead of guessing.
 
-**Stack:** LangChain (LCEL) · Google Gemini · fastembed · Chroma · FastAPI · React + Vite · pytest · Docker
-· _(coming next: GitHub Actions · AWS EC2)_
+**Live demo:** <https://52-66-177-67.sslip.io> (login on request) — deployed automatically from `main`.
 
-> **Status:** working locally and in Docker (`docker compose up`). CI/CD and AWS deployment are next.
+**Stack:** LangChain (LCEL) · Google Gemini · fastembed · Chroma · FastAPI · React + Vite · pytest · Docker
+· GitHub Actions · AWS EC2 · Caddy
 
 ## Features
 
@@ -98,6 +101,24 @@ ruff check . && ruff format --check .
 cd .. && backend/.venv/bin/python scripts/eval.py   # retrieval eval (hit@k, MRR), no LLM calls
 ```
 
+## Deployment
+
+```
+merged PR on main
+  └─ CI: lint · tests · frontend build ──> images pushed to GHCR, tagged with the commit SHA
+       └─ Deploy: SSH into EC2 ──> deploy.sh <sha>: pull, restart, wait until healthy ──> smoke test
+```
+
+- **Server:** one AWS EC2 t3.small (Ubuntu 24.04) with an Elastic IP; the security group opens only 22, 80
+  and 443. Docker Compose runs Caddy (HTTPS via Let's Encrypt, demo login) → nginx (React build) → FastAPI;
+  Chroma and the uploaded PDFs live in a Docker volume.
+- **Nothing is built on the server:** it pulls the exact images CI tested. **Rollback** = run the Deploy
+  workflow by hand with an earlier commit SHA.
+- **Secrets:** the Gemini key sits in a `chmod 600` env file on the server, never in git or an image. The SSH
+  deploy key and the server's pinned host key are GitHub Actions secrets; the deploy key is `restrict`ed
+  (no port forwarding, no interactive terminal).
+- **Cost control:** an AWS budget alert at $5/month; the instance is stopped when not demoing.
+
 ## API
 
 All endpoints are under `/api/v1`; errors always have the shape `{"detail": "..."}`.
@@ -117,8 +138,9 @@ All endpoints are under `/api/v1`; errors always have the shape `{"detail": "...
 backend/app/        config, llm (models), ingest (PDF -> Chroma), rag (chain), routers/, schemas
 backend/tests/      unit/ (functions, fake LLM) and integration/ (HTTP via TestClient)
 frontend/src/       api.js (all API calls) and components/ (upload, document list, chat)
-scripts/            learning scripts and the retrieval eval
-docs/               plan, progress log, architecture and dry-run PDFs
+scripts/            LLM experiments (prompts, structured output, search) and the retrieval eval
+deploy/             production compose file, Caddyfile, server setup and deploy scripts
+.github/workflows/  ci.yml (lint, tests, images) and deploy.yml (deploy to EC2)
 ```
 
 ## License
