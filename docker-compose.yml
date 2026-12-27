@@ -1,0 +1,26 @@
+# Whole app locally: docker compose up --build   ->   http://localhost:8080
+services:
+  backend:
+    build: ./backend
+    env_file: .env # GOOGLE_API_KEY etc., read at run time (never baked into the image)
+    environment:
+      FASTEMBED_CACHE_DIR: /app/models # use the model baked into the image (overrides the .env value)
+    volumes:
+      - docassist-data:/app/data # Chroma + uploaded PDFs survive container rebuilds
+    restart: unless-stopped
+    # no "ports": only reachable from the frontend container, not from outside
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: /api/v1
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy # nginx needs the "backend" host to exist at start
+    restart: unless-stopped
+
+volumes:
+  docassist-data:

@@ -3,10 +3,10 @@
 Upload PDFs, ask questions in plain language, and get answers grounded in the documents, **with page
 citations**. If the documents don't contain the answer, DocAssist says so instead of guessing.
 
-**Stack:** LangChain (LCEL) · Google Gemini · fastembed · Chroma · FastAPI · React + Vite · pytest
-· _(coming next: Docker · GitHub Actions · AWS EC2)_
+**Stack:** LangChain (LCEL) · Google Gemini · fastembed · Chroma · FastAPI · React + Vite · pytest · Docker
+· _(coming next: GitHub Actions · AWS EC2)_
 
-> **Status:** working locally (backend + UI). Docker, CI/CD and AWS deployment are next.
+> **Status:** working locally and in Docker (`docker compose up`). CI/CD and AWS deployment are next.
 
 ## Features
 
@@ -53,7 +53,20 @@ flowchart LR
 | Fakes injected in tests (`dependency_overrides`) | Tests check *our* code, run offline in CI | Calling the real API in tests |
 | Sync `def` endpoints | LLM/embedding calls block; FastAPI runs them in a thread pool | `async def` + blocking call (freezes the loop) |
 
-## Run locally
+## Run with Docker
+
+```bash
+cp .env.example .env              # then set GOOGLE_API_KEY=...
+docker compose up --build -d      # UI: http://localhost:8080   API docs: http://localhost:8080/docs
+docker compose down               # stop (data stays in the docassist-data volume; `down -v` deletes it)
+```
+
+Two containers: **nginx** serves the React build and forwards `/api/` to the **backend** over the compose
+network (one origin, so no CORS). The backend image (790 MB) has the embedding model baked in and runs as
+a non-root user; the API key is passed at run time from `.env`, never built into an image. The frontend
+image is 48 MB (multi-stage: Node builds, nginx serves).
+
+## Run locally (without Docker)
 
 Requirements: Python 3.11, Node 20+, a free Gemini API key from [Google AI Studio](https://aistudio.google.com/).
 
