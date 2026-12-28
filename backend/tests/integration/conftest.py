@@ -15,6 +15,7 @@ from langchain_core.runnables import RunnableLambda
 
 from app.config import Settings, get_settings
 from app.dependencies import get_rag_chain, get_store, get_stream_llm, get_summary_llm
+from app.limits import ASK_LIMITS, UPLOAD_LIMITS
 from app.main import app
 from app.rag import LlmAnswer, build_rag_chain
 from app.schemas import KeyPoint
@@ -34,6 +35,8 @@ def test_settings(tmp_path: Path) -> Settings:
 @pytest.fixture
 def client(fake_store: Chroma, test_settings: Settings) -> Iterator[TestClient]:
     """HTTP client for the app. No `with` block, so lifespan (real model + real Chroma) does not run."""
+    ASK_LIMITS.reset()  # rate limits are per process: every test starts with a clean count
+    UPLOAD_LIMITS.reset()
     app.dependency_overrides[get_store] = lambda: fake_store
     app.dependency_overrides[get_settings] = lambda: test_settings
     # Safety net: FastAPI builds dependencies even for requests that then fail validation, so without

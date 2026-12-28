@@ -18,6 +18,7 @@ services:
     env_file: .env
     environment:
       FASTEMBED_CACHE_DIR: /app/models # use the model baked into the image
+      APP_VERSION: ${IMAGE_TAG:-latest} # deployed commit SHA, shown by /api/v1/health
     volumes:
       - docassist-data:/app/data # Chroma + uploaded PDFs survive deploys
     restart: unless-stopped
