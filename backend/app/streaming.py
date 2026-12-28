@@ -21,7 +21,7 @@ from langchain_core.exceptions import ModelError
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import Runnable
 
-from app.rag import NOT_FOUND, STREAM_SYSTEM_PROMPT, RagAnswer, build_sources, format_context
+from app.rag import STREAM_SYSTEM_PROMPT, RagAnswer, build_sources, format_context, is_refusal
 
 logger = logging.getLogger("docassist")
 
@@ -101,5 +101,6 @@ def stream_answer(question: str, docs: list[Document], llm: Runnable) -> Iterato
         yield sse("error", {"detail": "Something went wrong while writing the answer"})
         return
     answer, used = parse_final(marker_filter.full)
-    sources = build_sources(docs, used) if answer != NOT_FOUND else []  # same refusal guard as /chat
-    yield sse("done", RagAnswer(answer=answer, sources=sources).model_dump())
+    found = bool(used) and not is_refusal(answer)  # a bare "USED:" (no chunk numbers) is the refusal signal
+    sources = build_sources(docs, used) if found else []
+    yield sse("done", RagAnswer(answer=answer, sources=sources, found=found).model_dump())

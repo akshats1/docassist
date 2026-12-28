@@ -49,14 +49,14 @@ def client(fake_store: Chroma, test_settings: Settings) -> Iterator[TestClient]:
 
 
 @pytest.fixture
-def use_fake_llm(fake_store: Chroma) -> Callable[[str, list[int]], None]:
+def use_fake_llm(fake_store: Chroma) -> Callable[..., None]:
     """Make /chat use the real chain wiring, with a fake LLM and retrieval from the fake store.
 
     Usage in a test: use_fake_llm("They go to quarantine.", [1])
     """
 
-    def install(answer: str, used_chunks: list[int]) -> None:
-        llm = RunnableLambda(lambda _prompt: LlmAnswer(answer=answer, used_chunks=used_chunks))
+    def install(answer: str, used_chunks: list[int], found: bool = True) -> None:
+        llm = RunnableLambda(lambda _prompt: LlmAnswer(answer=answer, found=found, used_chunks=used_chunks))
         chain = build_rag_chain(llm=llm, retriever=lambda q: fake_store.similarity_search(q, k=4))
         app.dependency_overrides[get_rag_chain] = lambda: chain
 
