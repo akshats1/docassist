@@ -2,7 +2,8 @@
 
 Free to run: uses the local embedding model, no LLM calls. Builds a throwaway Chroma collection per
 strategy (your real data/chroma is not touched). Run from the repo root:
-    backend/.venv/bin/python scripts/eval.py
+    backend/.venv/bin/python scripts/eval.py             # production settings: metrics + per-question ranks
+    backend/.venv/bin/python scripts/eval.py --compare   # all chunking strategies side by side
 
 Two question sets:
     eval_set.json       5-page sample manual (clean pages, easy: even random retrieval does well)
@@ -33,7 +34,8 @@ from app.llm import get_embeddings  # noqa: E402
 from app.rag import search  # noqa: E402
 
 EVAL_SETS = ["eval_set.json", "eval_handbook.json"]
-STRATEGIES = [  # (name, chunk_size, chunk_overlap, clean, headers)
+PRODUCTION = ("production", 1000, 150, True, False)  # chunk size/overlap from .env, clean on, headers off (ingest.py)
+STRATEGIES = [  # (name, chunk_size, chunk_overlap, clean, headers), compared with --compare
     ("baseline", 1000, 150, False, False),
     ("clean", 1000, 150, True, False),
     ("clean+headers", 1000, 150, True, True),
@@ -45,8 +47,18 @@ STRATEGIES = [  # (name, chunk_size, chunk_overlap, clean, headers)
 K = 3
 
 
+def load_set(set_file: str) -> tuple[Path, list[dict]]:
+    """A question set: the PDF and its questions (pages = right pages; answerable=false = must be refused)."""
+    eval_set = json.loads((REPO_ROOT / "scripts" / set_file).read_text())
+    return REPO_ROOT / eval_set["document"], eval_set["questions"]
+
+
 def evaluate(pdf: Path, questions: list[dict], size: int, overlap: int, clean: bool, headers: bool) -> dict:
-    """Index the PDF with one strategy into a temp collection and score every question."""
+    """Index the PDF with one strategy into a temp collection and score every question.
+
+    hit@k and MRR use answerable questions only (unanswerable ones have no right page); every question also gets
+    its top-1 similarity score, to compare answerable vs unanswerable.
+    """
     with tempfile.TemporaryDirectory() as tmp:
         store = Chroma(
             collection_name="eval",
@@ -56,41 +68,67 @@ def evaluate(pdf: Path, questions: list[dict], size: int, overlap: int, clean: b
             client_settings=ChromaSettings(anonymized_telemetry=False),
         )
         n_chunks = index_pdf(pdf, size, overlap, store=store, clean=clean, headers=headers)
-        ranks = []  # rank of the first chunk from an expected page, or None if not in the top K
+        rows = []
         for item in questions:
-            expected = set(item.get("pages") or [item["page"]])
-            pages = [doc.metadata["page"] for doc, _ in search(item["question"], k=K, store=store)]
-            ranks.append(next((i + 1 for i, page in enumerate(pages) if page in expected), None))
-    n = len(questions)
+            results = search(item["question"], k=K, store=store)
+            pages = [doc.metadata["page"] for doc, _ in results]
+            expected = set(item["pages"])
+            rank = next((i + 1 for i, page in enumerate(pages) if page in expected), None)
+            rows.append({**item, "rank": rank, "top_pages": pages, "top_score": results[0][1] if results else 0.0})
+    answerable = [r for r in rows if r["answerable"]]
+    n = len(answerable)
     return {
         "chunks": n_chunks,
-        "hit@1": sum(r == 1 for r in ranks) / n,
-        f"hit@{K}": sum(r is not None for r in ranks) / n,
-        "mrr": sum(1 / r for r in ranks if r) / n,
-        "ranks": ranks,
+        "hit@1": sum(r["rank"] == 1 for r in answerable) / n,
+        f"hit@{K}": sum(r["rank"] is not None for r in answerable) / n,
+        "mrr": sum(1 / r["rank"] for r in answerable if r["rank"]) / n,
+        "rows": rows,
     }
 
 
-def main() -> None:
-    """Score every strategy on every question set; print comparison tables and per-question ranks."""
+def report_production() -> None:
+    """Production settings: metrics per set and overall, per-question ranks and top-1 scores."""
+    all_rows = []
+    print(f"{'set':<22}{'answerable':>11}{'hit@1':>8}{'hit@3':>8}{'MRR':>7}")
     for set_file in EVAL_SETS:
-        eval_set = json.loads((REPO_ROOT / "scripts" / set_file).read_text())
-        pdf, questions = REPO_ROOT / eval_set["document"], eval_set["questions"]
-        print(f"\n== {set_file}: {len(questions)} questions on {pdf.name}")
+        pdf, questions = load_set(set_file)
+        r = evaluate(pdf, questions, *PRODUCTION[1:])
+        all_rows += [{**row, "set": set_file} for row in r["rows"]]
+        n = sum(q["answerable"] for q in questions)
+        print(f"{set_file:<22}{n:>11}{r['hit@1']:>8.0%}{r[f'hit@{K}']:>8.0%}{r['mrr']:>7.2f}")
+    answerable = [r for r in all_rows if r["answerable"]]
+    n = len(answerable)
+    hit1 = sum(r["rank"] == 1 for r in answerable) / n
+    hit3 = sum(r["rank"] is not None for r in answerable) / n
+    mrr = sum(1 / r["rank"] for r in answerable if r["rank"]) / n
+    print(f"{'all':<22}{n:>11}{hit1:>8.0%}{hit3:>8.0%}{mrr:>7.2f}")
+
+    print("\nPer question (rank of a right page in the top 3, - = missed; top-1 similarity):")
+    for r in all_rows:
+        rank = (r["rank"] or "-") if r["answerable"] else "n/a"
+        print(f"  {str(rank):>4}  {r['top_score']:.2f}  {r['question']}")
+    unanswerable = [r["top_score"] for r in all_rows if not r["answerable"]]
+    if unanswerable:
+        scores = sorted(r["top_score"] for r in answerable)
+        print(
+            f"\nTop-1 score: answerable {min(scores):.2f}-{max(scores):.2f} (median {scores[len(scores) // 2]:.2f}), "
+            f"unanswerable {min(unanswerable):.2f}-{max(unanswerable):.2f}"
+        )
+
+
+def compare_strategies() -> None:
+    """All strategies on every set (answerable questions), as used to pick the production settings."""
+    for set_file in EVAL_SETS:
+        pdf, questions = load_set(set_file)
+        print(f"\n== {set_file}: {sum(q['answerable'] for q in questions)} answerable questions on {pdf.name}")
         print(f"{'strategy':<15}{'chunk/overlap':<15}{'chunks':>7}{'hit@1':>8}{'hit@3':>8}{'MRR':>7}")
-        results = []
         for name, size, overlap, clean, headers in STRATEGIES:
             r = evaluate(pdf, questions, size, overlap, clean, headers)
-            results.append(r)
             print(
                 f"{name:<15}{f'{size}/{overlap}':<15}{r['chunks']:>7}"
                 f"{r['hit@1']:>8.0%}{r[f'hit@{K}']:>8.0%}{r['mrr']:>7.2f}"
             )
-        print("Rank of a right page per question, one column per strategy above (- = not in top 3):")
-        for i, item in enumerate(questions):
-            ranks = " ".join(f"{r['ranks'][i] or '-':>2}" for r in results)
-            print(f"  {ranks}   {item['question']}")
 
 
 if __name__ == "__main__":
-    main()
+    compare_strategies() if "--compare" in sys.argv else report_production()

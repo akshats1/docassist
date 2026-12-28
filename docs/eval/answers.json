@@ -1,0 +1,885 @@
+{
+  "summary": {
+    "date": "2026-12-28",
+    "commit": "f3defff",
+    "model": "gemini-3.1-flash-lite",
+    "settings": {
+      "chunk_size": 1000,
+      "chunk_overlap": 150,
+      "retrieval_k": 4,
+      "max_tokens": 512
+    },
+    "questions": 49,
+    "answerable_answered": "37/39",
+    "unanswerable_refused": "10/10",
+    "refusal_accuracy": 0.959,
+    "latency_p50_s": 2.12,
+    "latency_p95_s": 33.3,
+    "avg_tokens_in": 754,
+    "avg_tokens_out": 48,
+    "price_per_1m_usd": {
+      "input": 0.1,
+      "output": 0.4
+    },
+    "est_cost_per_question_usd": 9.5e-05,
+    "outcomes": {
+      "ok": 42,
+      "retrieval_miss": 1,
+      "ranking_error": 5,
+      "hallucination": 0,
+      "off_target": 0,
+      "bad_refusal": 1
+    }
+  },
+  "rows": [
+    {
+      "question": "What happens to rejected lots?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": true,
+      "pages": [
+        3
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        3,
+        4
+      ],
+      "seconds": 1.95,
+      "tokens_in": 842,
+      "tokens_out": 103,
+      "outcome": "ok",
+      "answer": "Rejected lots are moved to the quarantine area and marked with an orange HOLD tag. The SQE notifies the supplier within 48 hours of the rejection, and the Material Review Board decides the disposition of the material, which must not stay in quarantine for more than 30 days. Additionally, a CAPA is opened for every rejected lot."
+    },
+    {
+      "question": "How long can bad parts sit on hold before something must be decided?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": true,
+      "pages": [
+        3
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        3
+      ],
+      "seconds": 1.46,
+      "tokens_in": 862,
+      "tokens_out": 48,
+      "outcome": "ok",
+      "answer": "Quarantined material must not stay in quarantine for more than 30 days."
+    },
+    {
+      "question": "How often do our gauges need to be checked?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": true,
+      "pages": [
+        2
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        2
+      ],
+      "seconds": 1.11,
+      "tokens_in": 839,
+      "tokens_out": 40,
+      "outcome": "ok",
+      "answer": "Measuring equipment must be calibrated every 6 months."
+    },
+    {
+      "question": "When can we stop tracking a supplier problem and call it fixed?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": true,
+      "pages": [
+        4
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        4
+      ],
+      "seconds": 0.87,
+      "tokens_in": 816,
+      "tokens_out": 42,
+      "outcome": "ok",
+      "answer": "A CAPA is closed only after three consecutive lots from the supplier pass inspection."
+    },
+    {
+      "question": "What happens to a vendor that keeps performing badly?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": true,
+      "pages": [
+        5
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        5
+      ],
+      "seconds": 1.01,
+      "tokens_in": 846,
+      "tokens_out": 53,
+      "outcome": "ok",
+      "answer": "A supplier scoring below 70 points for two consecutive months is placed on probation and receives no new part numbers until the score recovers."
+    },
+    {
+      "question": "Who is responsible for this manual?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": true,
+      "pages": [
+        1
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        1
+      ],
+      "seconds": 0.8,
+      "tokens_in": 831,
+      "tokens_out": 42,
+      "outcome": "ok",
+      "answer": "The Supplier Quality Engineer (SQE) owns this manual."
+    },
+    {
+      "question": "Which sampling standard do we follow for incoming parts?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": true,
+      "pages": [
+        2
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        2
+      ],
+      "seconds": 1.83,
+      "tokens_in": 858,
+      "tokens_out": 52,
+      "outcome": "ok",
+      "answer": "Incoming parts are inspected following the ANSI/ASQ Z1.4, general inspection level II sampling standard."
+    },
+    {
+      "question": "How quickly must a supplier send the full root-cause report?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": true,
+      "pages": [
+        4
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        4
+      ],
+      "seconds": 1.01,
+      "tokens_in": 816,
+      "tokens_out": 46,
+      "outcome": "ok",
+      "answer": "The supplier must send a full 8D report within 30 days."
+    },
+    {
+      "question": "How much of a supplier's score comes from delivering on time?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": true,
+      "pages": [
+        5
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        5
+      ],
+      "seconds": 2.66,
+      "tokens_in": 843,
+      "tokens_out": 44,
+      "outcome": "ok",
+      "answer": "On-time delivery accounts for 30% of a supplier's monthly scorecard."
+    },
+    {
+      "question": "Who decides whether parts on hold can be used anyway?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": true,
+      "pages": [
+        3
+      ],
+      "rank": 2,
+      "found": true,
+      "cited": [
+        3
+      ],
+      "seconds": 1.53,
+      "tokens_in": 859,
+      "tokens_out": 56,
+      "outcome": "ranking_error",
+      "answer": "The Material Review Board (MRB) decides the disposition of quarantined material, which includes the option to use-as-is."
+    },
+    {
+      "question": "What are all the deadlines a supplier has after one of its lots is rejected?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": true,
+      "pages": [
+        3,
+        4
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        3,
+        4
+      ],
+      "seconds": 1.75,
+      "tokens_in": 852,
+      "tokens_out": 99,
+      "outcome": "ok",
+      "answer": "After a lot is rejected, the supplier has the following deadlines: 1) The supplier must be notified of the rejection within 48 hours. 2) The supplier must send a containment plan within 2 working days. 3) The supplier must submit a full 8D report within 30 days."
+    },
+    {
+      "question": "How much does a supplier audit cost?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": false,
+      "pages": [],
+      "rank": null,
+      "found": false,
+      "cited": [],
+      "seconds": 5.53,
+      "tokens_in": 832,
+      "tokens_out": 35,
+      "outcome": "ok",
+      "answer": "I couldn't find this in the uploaded documents."
+    },
+    {
+      "question": "What is the dress code in the warehouse?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": false,
+      "pages": [],
+      "rank": null,
+      "found": false,
+      "cited": [],
+      "seconds": 0.79,
+      "tokens_in": 845,
+      "tokens_out": 35,
+      "outcome": "ok",
+      "answer": "I couldn't find this in the uploaded documents."
+    },
+    {
+      "question": "Who is the CEO of Northwind Components?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": false,
+      "pages": [],
+      "rank": null,
+      "found": false,
+      "cited": [],
+      "seconds": 3.68,
+      "tokens_in": 812,
+      "tokens_out": 35,
+      "outcome": "ok",
+      "answer": "I couldn't find this in the uploaded documents."
+    },
+    {
+      "question": "Who do I email if I have a question about the supplier manual?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": true,
+      "pages": [
+        1
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        1
+      ],
+      "seconds": 1.27,
+      "tokens_in": 817,
+      "tokens_out": 49,
+      "outcome": "ok",
+      "answer": "Questions about the manual should be sent to the quality department at quality@northwind.example."
+    },
+    {
+      "question": "What happens to a measuring tool that is overdue for its check?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": true,
+      "pages": [
+        2
+      ],
+      "rank": 2,
+      "found": true,
+      "cited": [
+        2
+      ],
+      "seconds": 4.17,
+      "tokens_in": 849,
+      "tokens_out": 46,
+      "outcome": "ranking_error",
+      "answer": "An instrument that is past its calibration date must not be used and is tagged with a red label."
+    },
+    {
+      "question": "Which methods are suggested for finding out why a defect happened?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": true,
+      "pages": [
+        4
+      ],
+      "rank": 2,
+      "found": true,
+      "cited": [
+        4
+      ],
+      "seconds": 0.91,
+      "tokens_in": 848,
+      "tokens_out": 56,
+      "outcome": "ranking_error",
+      "answer": "The suggested tools for identifying the root cause of a defect are the 5 Whys and the Ishikawa (fishbone) diagram."
+    },
+    {
+      "question": "How long can a rejected lot stay on hold, and how long does the supplier have to fully explain the cause?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": true,
+      "pages": [
+        3,
+        4
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        3,
+        4
+      ],
+      "seconds": 0.88,
+      "tokens_in": 859,
+      "tokens_out": 83,
+      "outcome": "ok",
+      "answer": "A rejected lot must not stay in quarantine for more than 30 days. The supplier has 30 days to provide a full 8D report, which must show the root cause, the corrective action, and proof that it works."
+    },
+    {
+      "question": "What happens if a supplier isn't told about a rejection within 48 hours?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": false,
+      "pages": [],
+      "rank": null,
+      "found": false,
+      "cited": [],
+      "seconds": 34.7,
+      "tokens_in": 854,
+      "tokens_out": 35,
+      "outcome": "ok",
+      "answer": "I couldn't find this in the uploaded documents."
+    },
+    {
+      "question": "How many suppliers does Northwind work with?",
+      "document": "sample_qc_manual.pdf",
+      "answerable": false,
+      "pages": [],
+      "rank": null,
+      "found": false,
+      "cited": [],
+      "seconds": 3.3,
+      "tokens_in": 812,
+      "tokens_out": 35,
+      "outcome": "ok",
+      "answer": "I couldn't find this in the uploaded documents."
+    },
+    {
+      "question": "How soon after delivery do chemicals have to be checked?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        5
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        5
+      ],
+      "seconds": 3.33,
+      "tokens_in": 786,
+      "tokens_out": 43,
+      "outcome": "ok",
+      "answer": "Chemicals and adhesives are inspected within 4 hours of arrival."
+    },
+    {
+      "question": "What's the deadline for inspecting electronic parts?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        3
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        3
+      ],
+      "seconds": 3.27,
+      "tokens_in": 765,
+      "tokens_out": 42,
+      "outcome": "ok",
+      "answer": "Electronic components must be inspected within 8 hours of arrival."
+    },
+    {
+      "question": "When do we switch to stricter sampling?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        6
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        6
+      ],
+      "seconds": 33.3,
+      "tokens_in": 691,
+      "tokens_out": 50,
+      "outcome": "ok",
+      "answer": "Inspection switches to tightened inspection when 2 of 5 consecutive lots from the same supplier are rejected."
+    },
+    {
+      "question": "What color tag do safety-critical parts on hold get?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        7
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        7
+      ],
+      "seconds": 4.51,
+      "tokens_in": 711,
+      "tokens_out": 39,
+      "outcome": "ok",
+      "answer": "Safety-critical parts receive a red tag."
+    },
+    {
+      "question": "How often does the review board meet?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        8
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        8
+      ],
+      "seconds": 6.56,
+      "tokens_in": 700,
+      "tokens_out": 38,
+      "outcome": "ok",
+      "answer": "The Material Review Board meets every Tuesday."
+    },
+    {
+      "question": "How many days does a supplier have to issue a return authorization?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        9
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        9
+      ],
+      "seconds": 0.94,
+      "tokens_in": 673,
+      "tokens_out": 48,
+      "outcome": "ok",
+      "answer": "The supplier must issue a return material authorization (RMA) within 5 working days."
+    },
+    {
+      "question": "How fast must a supplier contain the problem after a rejected lot?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        10
+      ],
+      "rank": null,
+      "found": false,
+      "cited": [],
+      "seconds": 1.43,
+      "tokens_in": 676,
+      "tokens_out": 64,
+      "outcome": "retrieval_miss",
+      "answer": "I couldn't find this in the uploaded documents. The provided text specifies containment timelines for customer complaints, but does not state a specific timeframe for a supplier to contain a problem after a rejected lot."
+    },
+    {
+      "question": "When can a corrective action be closed?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        11
+      ],
+      "rank": 2,
+      "found": true,
+      "cited": [
+        11
+      ],
+      "seconds": 0.92,
+      "tokens_in": 661,
+      "tokens_out": 55,
+      "outcome": "ranking_error",
+      "answer": "A corrective and preventive action (CAPA) is closed only after 3 consecutive lots with the permanent fix pass incoming inspection."
+    },
+    {
+      "question": "How often must torque wrenches be calibrated?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        12
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        12
+      ],
+      "seconds": 13.7,
+      "tokens_in": 677,
+      "tokens_out": 41,
+      "outcome": "ok",
+      "answer": "Torque tools must be calibrated every 3 months."
+    },
+    {
+      "question": "Who approves a new revision of a procedure?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        13
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        13
+      ],
+      "seconds": 0.84,
+      "tokens_in": 655,
+      "tokens_out": 43,
+      "outcome": "ok",
+      "answer": "A new revision of a procedure is approved by the QA manager."
+    },
+    {
+      "question": "How much training does a new inspector need before working alone?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        14
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        14
+      ],
+      "seconds": 25.86,
+      "tokens_in": 688,
+      "tokens_out": 55,
+      "outcome": "ok",
+      "answer": "New receiving inspectors must complete 40 hours of training, which includes supervised inspections, before they are permitted to work alone."
+    },
+    {
+      "question": "How quickly do we have to acknowledge a customer complaint?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        15
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        15
+      ],
+      "seconds": 1.38,
+      "tokens_in": 720,
+      "tokens_out": 42,
+      "outcome": "ok",
+      "answer": "Customer complaints are acknowledged within 24 hours of receipt."
+    },
+    {
+      "question": "How much of a supplier's score comes from on-time delivery?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        16
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        16
+      ],
+      "seconds": 2.85,
+      "tokens_in": 631,
+      "tokens_out": 48,
+      "outcome": "ok",
+      "answer": "On-time delivery accounts for 30 percent of a supplier's scorecard."
+    },
+    {
+      "question": "What happens to a supplier that scores under 60 for three months?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        17
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        17
+      ],
+      "seconds": 4.45,
+      "tokens_in": 631,
+      "tokens_out": 54,
+      "outcome": "ok",
+      "answer": "If a supplier's score stays below 60 for three months, purchasing and QA start a disengagement review."
+    },
+    {
+      "question": "How often are high-risk suppliers audited?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        18
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        18
+      ],
+      "seconds": 5.38,
+      "tokens_in": 645,
+      "tokens_out": 39,
+      "outcome": "ok",
+      "answer": "High-risk suppliers are audited every year."
+    },
+    {
+      "question": "How long do we keep calibration records?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        19
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        19
+      ],
+      "seconds": 6.45,
+      "tokens_in": 648,
+      "tokens_out": 39,
+      "outcome": "ok",
+      "answer": "Calibration records are kept for 5 years."
+    },
+    {
+      "question": "What does MRB mean?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        8,
+        20
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        2,
+        20
+      ],
+      "seconds": 35.21,
+      "tokens_in": 740,
+      "tokens_out": 57,
+      "outcome": "ok",
+      "answer": "MRB stands for Material Review Board, which is the team responsible for deciding the disposition of nonconforming material."
+    },
+    {
+      "question": "What precautions are needed when handling chips and circuit boards?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        3
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        3
+      ],
+      "seconds": 9.91,
+      "tokens_in": 771,
+      "tokens_out": 82,
+      "outcome": "ok",
+      "answer": "Electronic components must be inspected within 8 hours of arrival and unpacked only at ESD-protected workstations. The inspector must wear a grounded wrist strap, work on a grounded mat, and the room humidity must be kept between 30 and 60 percent."
+    },
+    {
+      "question": "What is the defect target for suppliers?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        16
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        16
+      ],
+      "seconds": 33.12,
+      "tokens_in": 718,
+      "tokens_out": 48,
+      "outcome": "ok",
+      "answer": "The quality target for suppliers is fewer than 500 defective parts per million (PPM)."
+    },
+    {
+      "question": "When are we allowed to inspect fewer parts?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        6,
+        17
+      ],
+      "rank": 2,
+      "found": true,
+      "cited": [
+        6
+      ],
+      "seconds": 1.72,
+      "tokens_in": 771,
+      "tokens_out": 60,
+      "outcome": "ranking_error",
+      "answer": "Reduced inspection, which involves using smaller samples, is allowed after 10 consecutive accepted lots, provided that you have the QA manager's approval."
+    },
+    {
+      "question": "What has to happen before a brand-new supplier ships its first lot?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        4,
+        18
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        4
+      ],
+      "seconds": 1.48,
+      "tokens_in": 705,
+      "tokens_out": 54,
+      "outcome": "ok",
+      "answer": "New part numbers, and parts from a new supplier, need a first article inspection report before the first lot is released."
+    },
+    {
+      "question": "What is the penalty fee when a supplier delivers late?",
+      "document": "handbook.pdf",
+      "answerable": false,
+      "pages": [],
+      "rank": null,
+      "found": false,
+      "cited": [],
+      "seconds": 26.84,
+      "tokens_in": 654,
+      "tokens_out": 35,
+      "outcome": "ok",
+      "answer": "I couldn't find this in the uploaded documents."
+    },
+    {
+      "question": "How many inspectors work at each site?",
+      "document": "handbook.pdf",
+      "answerable": false,
+      "pages": [],
+      "rank": null,
+      "found": false,
+      "cited": [],
+      "seconds": 2.12,
+      "tokens_in": 614,
+      "tokens_out": 27,
+      "outcome": "ok",
+      "answer": "I couldn't find this in the uploaded documents."
+    },
+    {
+      "question": "Which courier company is used to send rejected parts back?",
+      "document": "handbook.pdf",
+      "answerable": false,
+      "pages": [],
+      "rank": null,
+      "found": false,
+      "cited": [],
+      "seconds": 0.78,
+      "tokens_in": 727,
+      "tokens_out": 35,
+      "outcome": "ok",
+      "answer": "I couldn't find this in the uploaded documents."
+    },
+    {
+      "question": "How long is training paperwork kept after someone leaves the company?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        19
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        19
+      ],
+      "seconds": 0.81,
+      "tokens_in": 593,
+      "tokens_out": 43,
+      "outcome": "ok",
+      "answer": "Training records are kept for 3 years after an employee leaves."
+    },
+    {
+      "question": "What should be checked on the humidity card inside a parts bag?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        3
+      ],
+      "rank": 1,
+      "found": true,
+      "cited": [
+        3
+      ],
+      "seconds": 0.91,
+      "tokens_in": 780,
+      "tokens_out": 45,
+      "outcome": "ok",
+      "answer": "You should check the humidity indicator card to see if the limit was exceeded."
+    },
+    {
+      "question": "Which decisions need the QA manager's approval?",
+      "document": "handbook.pdf",
+      "answerable": true,
+      "pages": [
+        2,
+        6,
+        13
+      ],
+      "rank": 1,
+      "found": false,
+      "cited": [],
+      "seconds": 7.97,
+      "tokens_in": 752,
+      "tokens_out": 35,
+      "outcome": "bad_refusal",
+      "answer": "I couldn't find this in the uploaded documents."
+    },
+    {
+      "question": "At what temperature must chemicals be stored?",
+      "document": "handbook.pdf",
+      "answerable": false,
+      "pages": [],
+      "rank": null,
+      "found": false,
+      "cited": [],
+      "seconds": 2.41,
+      "tokens_in": 768,
+      "tokens_out": 35,
+      "outcome": "ok",
+      "answer": "I couldn't find this in the uploaded documents."
+    },
+    {
+      "question": "How much training do auditors need?",
+      "document": "handbook.pdf",
+      "answerable": false,
+      "pages": [],
+      "rank": null,
+      "found": false,
+      "cited": [],
+      "seconds": 30.29,
+      "tokens_in": 613,
+      "tokens_out": 35,
+      "outcome": "ok",
+      "answer": "I couldn't find this in the uploaded documents."
+    }
+  ]
+}
