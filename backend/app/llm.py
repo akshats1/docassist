@@ -1,31 +1,69 @@
-"""Builds the models the app uses: the chat model (Gemini) and the embeddings (fastembed)."""
+"""Builds the models the app uses: the chat model (Gemini, Anthropic or OpenAI) and the embeddings (fastembed)."""
 
+import importlib
 from functools import lru_cache
 from pathlib import Path
+from types import ModuleType
 
 from fastembed import TextEmbedding
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
+from pydantic import SecretStr
 
-from app.config import get_settings
+from app.config import Settings, get_settings
+
+MAX_RETRIES = 2
+TIMEOUT_SECONDS = 30
+
+
+def _api_key(settings: Settings, provider: str) -> SecretStr:
+    """The provider's key from settings; a clear start-up error if it is missing or still a placeholder."""
+    key: SecretStr | None = getattr(settings, f"{provider}_api_key")
+    if key is None or not key.get_secret_value() or key.get_secret_value().startswith("your-"):
+        raise ValueError(f"LLM_PROVIDER={provider} needs {provider.upper()}_API_KEY in .env")
+    return key
+
+
+def _optional_import(provider: str, package: str) -> ModuleType:
+    """Import a provider package that is not in the default image, with a helpful error if it is missing."""
+    try:
+        return importlib.import_module(package)
+    except ImportError as err:
+        raise RuntimeError(
+            f"LLM_PROVIDER={provider} needs the optional package {package}: pip install -r requirements-providers.txt "
+            "(Docker: build with --build-arg EXTRA_PROVIDERS=true)"
+        ) from err
 
 
 @lru_cache
 def get_chat_model() -> BaseChatModel:
-    """Build the chat model for LLM_PROVIDER, with explicit retries and timeout."""
-    settings = get_settings()
-    if settings.llm_provider != "google":
-        raise ValueError(f"LLM_PROVIDER={settings.llm_provider!r} is not supported yet (only 'google')")
-    from langchain_google_genai import ChatGoogleGenerativeAI
+    """Build the chat model for LLM_PROVIDER, with the same temperature, max tokens, retries and timeout.
 
-    return ChatGoogleGenerativeAI(
-        model=settings.llm_model,
-        temperature=settings.llm_temperature,
-        max_tokens=settings.llm_max_tokens,
-        google_api_key=settings.google_api_key,
-        max_retries=2,
-        timeout=30,
-    )
+    Imports are lazy: a Gemini deployment never loads the Anthropic or OpenAI code (they are optional installs).
+    """
+    settings = get_settings()
+    provider = settings.llm_provider
+    if provider != "google" and settings.llm_model.startswith("gemini"):
+        raise ValueError(
+            f"LLM_PROVIDER={provider} needs LLM_MODEL set to one of its models (now {settings.llm_model!r})"
+        )
+    common = {
+        "temperature": settings.llm_temperature,
+        "max_tokens": settings.llm_max_tokens,
+        "max_retries": MAX_RETRIES,
+        "timeout": TIMEOUT_SECONDS,
+    }
+    if provider == "google":
+        from langchain_google_genai import ChatGoogleGenerativeAI
+
+        return ChatGoogleGenerativeAI(model=settings.llm_model, google_api_key=_api_key(settings, "google"), **common)
+    if provider == "anthropic":
+        anthropic = _optional_import(provider, "langchain_anthropic")
+        return anthropic.ChatAnthropic(model=settings.llm_model, api_key=_api_key(settings, "anthropic"), **common)
+    if provider == "openai":
+        openai = _optional_import(provider, "langchain_openai")
+        return openai.ChatOpenAI(model=settings.llm_model, api_key=_api_key(settings, "openai"), **common)
+    raise ValueError(f"Unknown LLM_PROVIDER {provider!r}: use google, anthropic or openai")  # Settings already checks
 
 
 # bge models retrieve better when a *query* (not a passage) gets this instruction prefix.

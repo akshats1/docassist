@@ -1,0 +1,4 @@
+# Optional chat-model providers (LLM_PROVIDER=anthropic / openai). Not in the default image: together they add
+# ~89 MB. Installed in dev/CI via requirements-dev.txt; for Docker build with --build-arg EXTRA_PROVIDERS=true.
+langchain-anthropic>=1.9,<2
+langchain-openai>=1.8,<2

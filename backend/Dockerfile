@@ -13,9 +13,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app/backend
 
 # 4. Dependencies first: this slow layer is reused until requirements.txt changes
-COPY requirements.txt .
+COPY requirements.txt requirements-providers.txt ./
 RUN pip install --no-cache-dir -r requirements.txt \
     && pip install --no-cache-dir --upgrade "setuptools>=84.1.0"  # base image ships an old one (pip-audit)
+# Optional Anthropic/OpenAI support (~89 MB): docker build --build-arg EXTRA_PROVIDERS=true backend/
+ARG EXTRA_PROVIDERS=false
+RUN if [ "$EXTRA_PROVIDERS" = "true" ]; then pip install --no-cache-dir -r requirements-providers.txt; fi
 
 # 5. Run as a non-root user that owns the data volume and the model folder
 RUN useradd --create-home appuser \
