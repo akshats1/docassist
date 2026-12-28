@@ -1,16 +1,138 @@
 {
   "document": "backend/tests/fixtures/sample_qc_manual.pdf",
-  "note": "Questions phrased the way a user would ask, avoiding the manual's wording where possible. page = page that contains the answer.",
+  "note": "Questions phrased the way a user would ask, avoiding the document's wording where possible. pages = every page that answers it; answerable=false (pages=[]) means the document does not contain the answer, so the right behaviour is to refuse.",
   "questions": [
-    {"question": "What happens to rejected lots?", "page": 3},
-    {"question": "How long can bad parts sit on hold before something must be decided?", "page": 3},
-    {"question": "How often do our gauges need to be checked?", "page": 2},
-    {"question": "When can we stop tracking a supplier problem and call it fixed?", "page": 4},
-    {"question": "What happens to a vendor that keeps performing badly?", "page": 5},
-    {"question": "Who is responsible for this manual?", "page": 1},
-    {"question": "Which sampling standard do we follow for incoming parts?", "page": 2},
-    {"question": "How quickly must a supplier send the full root-cause report?", "page": 4},
-    {"question": "How much of a supplier's score comes from delivering on time?", "page": 5},
-    {"question": "Who decides whether parts on hold can be used anyway?", "page": 3}
+    {
+      "question": "What happens to rejected lots?",
+      "pages": [
+        3
+      ],
+      "answerable": true
+    },
+    {
+      "question": "How long can bad parts sit on hold before something must be decided?",
+      "pages": [
+        3
+      ],
+      "answerable": true
+    },
+    {
+      "question": "How often do our gauges need to be checked?",
+      "pages": [
+        2
+      ],
+      "answerable": true
+    },
+    {
+      "question": "When can we stop tracking a supplier problem and call it fixed?",
+      "pages": [
+        4
+      ],
+      "answerable": true
+    },
+    {
+      "question": "What happens to a vendor that keeps performing badly?",
+      "pages": [
+        5
+      ],
+      "answerable": true
+    },
+    {
+      "question": "Who is responsible for this manual?",
+      "pages": [
+        1
+      ],
+      "answerable": true
+    },
+    {
+      "question": "Which sampling standard do we follow for incoming parts?",
+      "pages": [
+        2
+      ],
+      "answerable": true
+    },
+    {
+      "question": "How quickly must a supplier send the full root-cause report?",
+      "pages": [
+        4
+      ],
+      "answerable": true
+    },
+    {
+      "question": "How much of a supplier's score comes from delivering on time?",
+      "pages": [
+        5
+      ],
+      "answerable": true
+    },
+    {
+      "question": "Who decides whether parts on hold can be used anyway?",
+      "pages": [
+        3
+      ],
+      "answerable": true
+    },
+    {
+      "question": "What are all the deadlines a supplier has after one of its lots is rejected?",
+      "pages": [
+        3,
+        4
+      ],
+      "answerable": true
+    },
+    {
+      "question": "How much does a supplier audit cost?",
+      "pages": [],
+      "answerable": false
+    },
+    {
+      "question": "What is the dress code in the warehouse?",
+      "pages": [],
+      "answerable": false
+    },
+    {
+      "question": "Who is the CEO of Northwind Components?",
+      "pages": [],
+      "answerable": false
+    },
+    {
+      "question": "Who do I email if I have a question about the supplier manual?",
+      "pages": [
+        1
+      ],
+      "answerable": true
+    },
+    {
+      "question": "What happens to a measuring tool that is overdue for its check?",
+      "pages": [
+        2
+      ],
+      "answerable": true
+    },
+    {
+      "question": "Which methods are suggested for finding out why a defect happened?",
+      "pages": [
+        4
+      ],
+      "answerable": true
+    },
+    {
+      "question": "How long can a rejected lot stay on hold, and how long does the supplier have to fully explain the cause?",
+      "pages": [
+        3,
+        4
+      ],
+      "answerable": true
+    },
+    {
+      "question": "What happens if a supplier isn't told about a rejection within 48 hours?",
+      "pages": [],
+      "answerable": false
+    },
+    {
+      "question": "How many suppliers does Northwind work with?",
+      "pages": [],
+      "answerable": false
+    }
   ]
 }

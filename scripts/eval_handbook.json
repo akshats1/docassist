@@ -1,26 +1,204 @@
 {
   "document": "scripts/eval_data/handbook.pdf",
-  "note": "Harder set: 20 pages with a running header/footer and overlapping topics. Questions use a user's words, not the handbook's. pages = every page that answers the question.",
+  "note": "Questions phrased the way a user would ask, avoiding the document's wording where possible. pages = every page that answers it; answerable=false (pages=[]) means the document does not contain the answer, so the right behaviour is to refuse.",
   "questions": [
-    {"question": "How soon after delivery do chemicals have to be checked?", "pages": [5]},
-    {"question": "What's the deadline for inspecting electronic parts?", "pages": [3]},
-    {"question": "When do we switch to stricter sampling?", "pages": [6]},
-    {"question": "What color tag do safety-critical parts on hold get?", "pages": [7]},
-    {"question": "How often does the review board meet?", "pages": [8]},
-    {"question": "How many days does a supplier have to issue a return authorization?", "pages": [9]},
-    {"question": "How fast must a supplier contain the problem after a rejected lot?", "pages": [10]},
-    {"question": "When can a corrective action be closed?", "pages": [11]},
-    {"question": "How often must torque wrenches be calibrated?", "pages": [12]},
-    {"question": "Who approves a new revision of a procedure?", "pages": [13]},
-    {"question": "How much training does a new inspector need before working alone?", "pages": [14]},
-    {"question": "How quickly do we have to acknowledge a customer complaint?", "pages": [15]},
-    {"question": "How much of a supplier's score comes from on-time delivery?", "pages": [16]},
-    {"question": "What happens to a supplier that scores under 60 for three months?", "pages": [17]},
-    {"question": "How often are high-risk suppliers audited?", "pages": [18]},
-    {"question": "How long do we keep calibration records?", "pages": [19]},
-    {"question": "What does MRB mean?", "pages": [8, 20]},
-    {"question": "What precautions are needed when handling chips and circuit boards?", "pages": [3]},
-    {"question": "What is the defect target for suppliers?", "pages": [16]},
-    {"question": "When are we allowed to inspect fewer parts?", "pages": [6, 17]}
+    {
+      "question": "How soon after delivery do chemicals have to be checked?",
+      "pages": [
+        5
+      ],
+      "answerable": true
+    },
+    {
+      "question": "What's the deadline for inspecting electronic parts?",
+      "pages": [
+        3
+      ],
+      "answerable": true
+    },
+    {
+      "question": "When do we switch to stricter sampling?",
+      "pages": [
+        6
+      ],
+      "answerable": true
+    },
+    {
+      "question": "What color tag do safety-critical parts on hold get?",
+      "pages": [
+        7
+      ],
+      "answerable": true
+    },
+    {
+      "question": "How often does the review board meet?",
+      "pages": [
+        8
+      ],
+      "answerable": true
+    },
+    {
+      "question": "How many days does a supplier have to issue a return authorization?",
+      "pages": [
+        9
+      ],
+      "answerable": true
+    },
+    {
+      "question": "How fast must a supplier contain the problem after a rejected lot?",
+      "pages": [
+        10
+      ],
+      "answerable": true
+    },
+    {
+      "question": "When can a corrective action be closed?",
+      "pages": [
+        11
+      ],
+      "answerable": true
+    },
+    {
+      "question": "How often must torque wrenches be calibrated?",
+      "pages": [
+        12
+      ],
+      "answerable": true
+    },
+    {
+      "question": "Who approves a new revision of a procedure?",
+      "pages": [
+        13
+      ],
+      "answerable": true
+    },
+    {
+      "question": "How much training does a new inspector need before working alone?",
+      "pages": [
+        14
+      ],
+      "answerable": true
+    },
+    {
+      "question": "How quickly do we have to acknowledge a customer complaint?",
+      "pages": [
+        15
+      ],
+      "answerable": true
+    },
+    {
+      "question": "How much of a supplier's score comes from on-time delivery?",
+      "pages": [
+        16
+      ],
+      "answerable": true
+    },
+    {
+      "question": "What happens to a supplier that scores under 60 for three months?",
+      "pages": [
+        17
+      ],
+      "answerable": true
+    },
+    {
+      "question": "How often are high-risk suppliers audited?",
+      "pages": [
+        18
+      ],
+      "answerable": true
+    },
+    {
+      "question": "How long do we keep calibration records?",
+      "pages": [
+        19
+      ],
+      "answerable": true
+    },
+    {
+      "question": "What does MRB mean?",
+      "pages": [
+        8,
+        20
+      ],
+      "answerable": true
+    },
+    {
+      "question": "What precautions are needed when handling chips and circuit boards?",
+      "pages": [
+        3
+      ],
+      "answerable": true
+    },
+    {
+      "question": "What is the defect target for suppliers?",
+      "pages": [
+        16
+      ],
+      "answerable": true
+    },
+    {
+      "question": "When are we allowed to inspect fewer parts?",
+      "pages": [
+        6,
+        17
+      ],
+      "answerable": true
+    },
+    {
+      "question": "What has to happen before a brand-new supplier ships its first lot?",
+      "pages": [
+        4,
+        18
+      ],
+      "answerable": true
+    },
+    {
+      "question": "What is the penalty fee when a supplier delivers late?",
+      "pages": [],
+      "answerable": false
+    },
+    {
+      "question": "How many inspectors work at each site?",
+      "pages": [],
+      "answerable": false
+    },
+    {
+      "question": "Which courier company is used to send rejected parts back?",
+      "pages": [],
+      "answerable": false
+    },
+    {
+      "question": "How long is training paperwork kept after someone leaves the company?",
+      "pages": [
+        19
+      ],
+      "answerable": true
+    },
+    {
+      "question": "What should be checked on the humidity card inside a parts bag?",
+      "pages": [
+        3
+      ],
+      "answerable": true
+    },
+    {
+      "question": "Which decisions need the QA manager's approval?",
+      "pages": [
+        2,
+        6,
+        13
+      ],
+      "answerable": true
+    },
+    {
+      "question": "At what temperature must chemicals be stored?",
+      "pages": [],
+      "answerable": false
+    },
+    {
+      "question": "How much training do auditors need?",
+      "pages": [],
+      "answerable": false
+    }
   ]
 }
