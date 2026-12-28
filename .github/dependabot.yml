@@ -17,3 +17,10 @@ updates:
   - package-ecosystem: docker
     directories: [/backend, /frontend]
     schedule: { interval: monthly }
+    ignore:
+      # Runtime upgrades are deliberate decisions, not automatic PRs: the backend targets Python 3.11
+      # (onnxruntime had no wheels for 3.15), the frontend builds on Node 20 LTS.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
