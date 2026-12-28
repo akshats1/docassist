@@ -19,5 +19,7 @@ fi
 compose() { docker compose --env-file deploy.env -f docker-compose.prod.yml "$@"; }
 compose pull --quiet
 compose up -d --remove-orphans --wait --wait-timeout 180 # fails if the backend never becomes healthy
+# Caddy reads its Caddyfile only at start: reload it so config changes apply (graceful; an invalid file fails here)
+compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
 docker image prune -af >/dev/null                         # drop images no container uses, incl. old versions (GHCR keeps them for rollbacks)
 compose ps --format 'table {{.Service}}\t{{.Image}}\t{{.Status}}'
