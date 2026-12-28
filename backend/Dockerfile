@@ -3,7 +3,7 @@
 # Secrets (GOOGLE_API_KEY) are passed at run time via env vars; never copied into the image.
 
 # 1. Slim Debian + Python 3.11 (~130 MB instead of ~1 GB for the full image)
-FROM python:3.15-slim
+FROM python:3.11-slim
 
 # 2. No .pyc files; logs go straight to `docker logs` (no buffering)
 ENV PYTHONDONTWRITEBYTECODE=1 \
