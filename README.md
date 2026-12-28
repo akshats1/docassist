@@ -96,7 +96,7 @@ flowchart LR
 | Two paths: RAG for questions, whole text for summaries | Top-k chunks can't summarize a document; small PDFs fit in context | RAG only; map-reduce summaries for very large PDFs |
 | Local embeddings (fastembed, ONNX, CPU) | Free, no rate limits on ingest, 65 MB model | Provider embedding API |
 | Chroma, persisted to disk | Zero setup, fine for thousands of chunks | FAISS, pgvector |
-| `LLM_PROVIDER` / `LLM_MODEL` in config | Switching Gemini ↔ Anthropic/OpenAI is one setting | Hard-coded client |
+| `LLM_PROVIDER` = google / anthropic / openai | Switching providers is configuration (`LLM_PROVIDER`, `LLM_MODEL`, that provider's key); the Anthropic/OpenAI packages are an optional install (+53 MB), so the default image stays Gemini-only | A hard-coded client; installing every SDK in every image |
 | Fakes injected in tests (`dependency_overrides`) | Tests check *our* code and run offline in CI | Calling the real API in tests |
 | Sync `def` endpoints | LLM/embedding calls block; FastAPI runs them in a thread pool | `async def` + blocking call (freezes the event loop) |
 | One EC2 instance + Docker Compose | Cheapest setup that is still reproducible (same images as CI) | ECS/Fargate, Kubernetes (k3s) |
@@ -140,6 +140,10 @@ npm run dev                       # UI: http://localhost:5173
 ```
 
 The free Gemini tier may use prompts for training — only upload public, non-confidential PDFs.
+
+To use Anthropic or OpenAI instead: set `LLM_PROVIDER`, `LLM_MODEL` and that provider's API key in `.env`.
+`requirements-dev.txt` already includes their packages; for Docker, build the backend with
+`--build-arg EXTRA_PROVIDERS=true`.
 
 ## Tests and quality
 

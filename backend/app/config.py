@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,11 +16,13 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
 
     # LLM
-    llm_provider: str = "google"
+    llm_provider: Literal["google", "anthropic", "openai"] = "google"  # anything else fails at start-up
     llm_model: str = "gemini-3.1-flash-lite"
     llm_temperature: float = Field(0.1, ge=0, le=2)
     llm_max_tokens: int = Field(512, ge=16, le=4096)
     google_api_key: SecretStr | None = None  # SecretStr: never printed in logs or repr
+    anthropic_api_key: SecretStr | None = None
+    openai_api_key: SecretStr | None = None
 
     # Embeddings + vector store
     embedding_model: str = "BAAI/bge-small-en-v1.5"
