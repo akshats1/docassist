@@ -1,7 +1,7 @@
 # DocAssist frontend: build with Node, serve the static files with nginx (multi-stage build).
 
 # Stage 1: build (Node + node_modules ~ hundreds of MB; none of it ends up in the final image)
-FROM node:20-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
