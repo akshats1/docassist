@@ -399,7 +399,8 @@ def test_requests_get_an_id_and_a_json_log_line_without_secrets(
     )
 
     assert r.headers["x-request-id"] == "abc-123"  # a harmless client ID is kept, so logs and reports match
-    [line] = [json.loads(rec.message) for rec in caplog.records if rec.name == "docassist.access"]
+    lines = [json.loads(rec.message) for rec in caplog.records if rec.name == "docassist.access"]
+    [line] = [x for x in lines if x["path"] == "/api/v1/chat"]  # the upload before it is logged too
     assert line["request_id"] == "abc-123"
     assert (line["method"], line["path"], line["status"]) == ("POST", "/api/v1/chat", 200)
     assert isinstance(line["ms"], int)
