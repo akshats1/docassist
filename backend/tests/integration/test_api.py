@@ -416,3 +416,44 @@ def test_a_suspicious_request_id_is_replaced(client: TestClient) -> None:
 
 def test_health_reports_the_deployed_version(client: TestClient) -> None:
     assert client.get(f"{API}/health").json()["version"] == "dev"  # the commit SHA in production
+
+
+# --- refusal detection: the structured signal decides, not the exact wording ---------------------
+
+REWORDED_REFUSAL = "The documents don't say anything about that."  # is_refusal() can't recognise this
+
+
+def test_reworded_refusal_has_no_sources_on_chat(client: TestClient, sample_pdf: Path, use_fake_llm: Callable) -> None:
+    upload(client, sample_pdf)
+    use_fake_llm(REWORDED_REFUSAL, [1], found=False)  # the model refuses in its own words but still lists chunk 1
+
+    body = client.post(f"{API}/chat", json={"question": "What is the capital of France?"}).json()
+
+    assert (body["answer"], body["found"], body["sources"]) == (REWORDED_REFUSAL, False, [])
+
+
+def test_reworded_refusal_has_no_sources_on_stream(
+    client: TestClient, sample_pdf: Path, use_fake_stream: Callable
+) -> None:
+    upload(client, sample_pdf)
+    use_fake_stream(f"{REWORDED_REFUSAL}\nUSED:")  # bare USED line = no chunks = refusal
+
+    kind, done = sse_events(client.post(f"{API}/chat/stream", json={"question": "Capital of France?"}).text)[-1]
+
+    assert (kind, done["answer"], done["found"], done["sources"]) == ("done", REWORDED_REFUSAL, False, [])
+
+
+def test_normal_answer_keeps_its_sources_on_both_paths(
+    client: TestClient, sample_pdf: Path, use_fake_llm: Callable, use_fake_stream: Callable
+) -> None:
+    upload(client, sample_pdf)
+    use_fake_llm("They go to quarantine.", [1])
+    use_fake_stream("They go to quarantine.\nUSED: 1")
+    question = {"question": "What happens to rejected lots?"}
+
+    chat = client.post(f"{API}/chat", json=question).json()
+    _, stream = sse_events(client.post(f"{API}/chat/stream", json=question).text)[-1]
+
+    for body in (chat, stream):
+        assert body["found"] is True
+        assert len(body["sources"]) == 1

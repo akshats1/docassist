@@ -30,12 +30,13 @@ from**, so every answer can be checked in one click — and when the documents d
 - **Whole-document summaries.** "Summarize" sends the entire PDF (not just the top-k chunks) and returns key
   points that each link to their page; page numbers the model invents are dropped by the code.
 - **Refuses instead of guessing.** Off-topic questions get "I couldn't find this in the uploaded documents."
-  and no sources.
+  and no sources. The refusal is a structured signal from the model (`found: false`, or no chunk numbers when
+  streaming), so a reworded refusal can never be shown with citations.
 - **Made for first-time users.** Drag-and-drop upload, example questions, dark mode, and a phone layout with
   finger-sized targets.
 - **Safe to share.** Upload checks (size limit while reading, `%PDF-` content check, sanitised names), a
   protected sample document, a demo login, HTTPS.
-- **Offline tests.** 60 backend tests run in seconds with a fake LLM and fake embeddings — no API key, no cost.
+- **Offline tests.** 72 backend tests run in seconds with a fake LLM and fake embeddings — no API key, no cost.
 - **Measured retrieval.** Two eval sets: the 5-page sample manual (hit@1 90 %, MRR 0.95) and a harder 20-page
   handbook with running headers/footers and overlapping topics (hit@1 85 %, hit@3 95 %, MRR 0.90). Chunking
   ideas are measured before they ship (see [Design decisions](#design-decisions)).
@@ -149,7 +150,7 @@ To use Anthropic or OpenAI instead: set `LLM_PROVIDER`, `LLM_MODEL` and that pro
 
 ```bash
 cd backend && source .venv/bin/activate
-pytest -q                         # 60 tests, offline (fake LLM + fake embeddings)
+pytest -q                         # 72 tests, offline (fake LLM + fake embeddings)
 ruff check . && ruff format --check .
 cd .. && backend/.venv/bin/python scripts/eval.py   # retrieval eval on both sets (hit@k, MRR), no LLM calls
 ```
@@ -224,7 +225,7 @@ All endpoints are under `/api/v1`; errors always have the shape `{"detail": "...
 | `GET` | `/documents/{id}/file` | The stored PDF (inline), for citation links |
 | `POST` | `/documents/{id}/summary` | Whole-document overview + key points, each with its page |
 | `DELETE` | `/documents/{id}` | Remove a document's chunks and file (protected samples: 403) |
-| `POST` | `/chat` | `{question}` → `{answer, sources: [{document, page, snippet, score}]}` |
+| `POST` | `/chat` | `{question}` → `{answer, found, sources: [{document, page, snippet, score}]}`; `found` is false (and `sources` empty) when the documents don't contain the answer |
 | `POST` | `/chat/stream` | Same, as Server-Sent Events: `token` events, then `done` with the sources |
 
 ## Project layout

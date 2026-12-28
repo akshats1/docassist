@@ -4,16 +4,25 @@ from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.runnables import RunnableLambda
 
-from app.rag import NOT_FOUND, LlmAnswer, build_rag_chain, build_sources, format_context, search, with_scores
+from app.rag import (
+    NOT_FOUND,
+    LlmAnswer,
+    build_rag_chain,
+    build_sources,
+    format_context,
+    is_refusal,
+    search,
+    with_scores,
+)
 
 
-def fake_llm(answer: str, used_chunks: list[int], seen: list | None = None) -> RunnableLambda:
+def fake_llm(answer: str, used_chunks: list[int], seen: list | None = None, found: bool = True) -> RunnableLambda:
     """A stand-in for Gemini: returns a fixed LlmAnswer and records the prompt messages it was sent."""
 
     def respond(prompt_value) -> LlmAnswer:
         if seen is not None:
             seen.extend(prompt_value.to_messages())
-        return LlmAnswer(answer=answer, used_chunks=used_chunks)
+        return LlmAnswer(answer=answer, found=found, used_chunks=used_chunks)
 
     return RunnableLambda(respond)
 
@@ -111,3 +120,9 @@ def test_with_scores_rounds_and_keeps_the_original_metadata() -> None:
 
     assert scored.metadata == {"document": "m.pdf", "page": 3, "score": 0.724}
     assert "score" not in doc.metadata  # the stored chunk is not modified
+
+
+def test_is_refusal_ignores_case_spacing_apostrophes_and_the_final_period() -> None:
+    assert is_refusal(NOT_FOUND)
+    assert is_refusal("  i couldn\u2019t find this in the   uploaded documents ")
+    assert not is_refusal("Rejected lots go to quarantine.")

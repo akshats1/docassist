@@ -62,7 +62,7 @@ export default function App() {
     let started = false; // has the first word arrived?
     const replaceLast = (msg) => setMessages((m) => (started ? [...m.slice(0, -1), msg] : [...m, msg]));
     try {
-      const { answer, sources } = await askQuestionStream(question, (text) => {
+      const { answer, sources, found } = await askQuestionStream(question, (text) => {
         if (!started) {
           started = true;
           setMessages((m) => [...m, { role: "assistant", text, streaming: true }]);
@@ -70,7 +70,7 @@ export default function App() {
           setMessages((m) => [...m.slice(0, -1), { ...m[m.length - 1], text: m[m.length - 1].text + text }]);
         }
       });
-      const notFound = answer.trim() === NOT_FOUND;
+      const notFound = found === false || answer.trim() === NOT_FOUND; // older servers don't send `found`
       replaceLast({ role: "assistant", text: answer, sources, notFound, vague: notFound && isVague(question) });
     } catch (err) {
       replaceLast({ role: "assistant", text: err.message, error: true });
