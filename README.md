@@ -35,7 +35,7 @@ from**, so every answer can be checked in one click — and when the documents d
   finger-sized targets.
 - **Safe to share.** Upload checks (size limit while reading, `%PDF-` content check, sanitised names), a
   protected sample document, a demo login, HTTPS.
-- **Offline tests.** 52 backend tests run in seconds with a fake LLM and fake embeddings — no API key, no cost.
+- **Offline tests.** 60 backend tests run in seconds with a fake LLM and fake embeddings — no API key, no cost.
 - **Measured retrieval.** Two eval sets: the 5-page sample manual (hit@1 90 %, MRR 0.95) and a harder 20-page
   handbook with running headers/footers and overlapping topics (hit@1 85 %, hit@3 95 %, MRR 0.90). Chunking
   ideas are measured before they ship (see [Design decisions](#design-decisions)).
@@ -145,7 +145,7 @@ The free Gemini tier may use prompts for training — only upload public, non-co
 
 ```bash
 cd backend && source .venv/bin/activate
-pytest -q                         # 52 tests, offline (fake LLM + fake embeddings)
+pytest -q                         # 60 tests, offline (fake LLM + fake embeddings)
 ruff check . && ruff format --check .
 cd .. && backend/.venv/bin/python scripts/eval.py   # retrieval eval on both sets (hit@k, MRR), no LLM calls
 ```
@@ -169,6 +169,20 @@ flowchart LR
 - **Secrets:** the Gemini key sits in a `chmod 600` env file on the server, never in git or an image. The SSH
   deploy key and the server's pinned host key are GitHub Actions secrets; the deploy key is `restrict`ed
   (no port forwarding, no interactive terminal).
+
+## Security and reliability
+
+| Layer | What is in place |
+|---|---|
+| Network | Security group opens only 22/80/443; the API is reachable only through Caddy → nginx; SSH is key-only |
+| Transport + browser | HTTPS (Let's Encrypt, HSTS); Content-Security-Policy (scripts, styles and API calls only from this site, no framing), `nosniff`, `X-Frame-Options` |
+| Access | Demo login (bcrypt hash in Caddy); protected sample document (403 on delete, 409 on overwrite) |
+| Abuse | Per-client rate limits: 10 questions/summaries and 5 uploads per minute (429 + `Retry-After`); uploads capped at 10 MB and 300 pages; `%PDF-` content check; sanitised file names |
+| LLM | Answers only from retrieved chunks; the documents are treated as data, not instructions; citations come from metadata, never from the model |
+| Secrets | API key only in a `chmod 600` env file on the server and as `SecretStr` in code (never printed); GitHub secret scanning with push protection |
+| Logs | One JSON line per request with a request ID (returned as `X-Request-ID`); no bodies or headers, so no questions, PDFs or passwords in logs; the client IP is trusted only from the Docker network, so it can't be spoofed with `X-Forwarded-For` |
+| Supply chain | Dependabot alerts, security updates and monthly grouped update PRs; `pip-audit` + `npm audit` in CI, with reviewed advisories listed and explained in the workflow |
+| Reliability | Health checks with `restart: unless-stopped`; deploys wait until healthy; timeouts on LLM calls and the proxy; rotated container logs; `/health` reports the deployed commit |
 
 ## Cost
 
@@ -200,7 +214,7 @@ All endpoints are under `/api/v1`; errors always have the shape `{"detail": "...
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/health` | Liveness, document count, model name (no LLM call) |
+| `GET` | `/health` | Liveness, document count, model name, deployed version (no LLM call) |
 | `POST` | `/documents` | Upload a PDF (multipart `file`) → `{id, chunks, pages_with_text, protected}` |
 | `GET` | `/documents` | List indexed documents |
 | `GET` | `/documents/{id}/file` | The stored PDF (inline), for citation links |

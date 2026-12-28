@@ -1,17 +1,18 @@
 """POST /chat — question -> grounded answer + sources; POST /chat/stream — the same, streamed (SSE)."""
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from langchain_core.exceptions import ModelError
 
 from app.dependencies import ChainDep, RetrieverDep, StreamLlmDep
+from app.limits import limit_asks
 from app.schemas import ChatRequest, ChatResponse
 from app.streaming import stream_answer
 
 router = APIRouter(tags=["chat"])
 
 
-@router.post("/chat", response_model=ChatResponse)
+@router.post("/chat", response_model=ChatResponse, dependencies=[Depends(limit_asks)])
 def chat(request: ChatRequest, chain: ChainDep) -> ChatResponse:
     """Answer a question from the indexed documents.
 
@@ -25,7 +26,7 @@ def chat(request: ChatRequest, chain: ChainDep) -> ChatResponse:
     return ChatResponse(**result.model_dump())
 
 
-@router.post("/chat/stream", response_class=StreamingResponse)
+@router.post("/chat/stream", response_class=StreamingResponse, dependencies=[Depends(limit_asks)])
 def chat_stream(request: ChatRequest, retrieve: RetrieverDep, llm: StreamLlmDep) -> StreamingResponse:
     """Answer a question as Server-Sent Events: `token` events while the model writes, then `done` with sources.
 

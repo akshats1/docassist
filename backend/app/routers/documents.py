@@ -4,13 +4,15 @@ import re
 import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 from langchain_core.exceptions import ModelError
+from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
 from app.dependencies import SettingsDep, StoreDep, SummaryLlmDep
 from app.ingest import clean_pages, delete_document, index_pdf, list_documents, load_pdf
+from app.limits import limit_asks, limit_uploads
 from app.schemas import DocumentInfo, DocumentList, SummaryResponse, UploadResponse
 from app.summary import summarize
 
@@ -38,7 +40,9 @@ def read_limited(file: UploadFile, max_bytes: int) -> bytes:
     return bytes(data)
 
 
-@router.post("", response_model=UploadResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "", response_model=UploadResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(limit_uploads)]
+)
 def upload_document(
     file: UploadFile,
     store: StoreDep,
@@ -60,6 +64,11 @@ def upload_document(
         tmp_path = Path(tmp) / name  # same file name -> same document id in the chunk metadata
         tmp_path.write_bytes(data)
         try:
+            if (n_pages := len(PdfReader(tmp_path).pages)) > settings.max_pdf_pages:
+                raise HTTPException(
+                    status.HTTP_413_CONTENT_TOO_LARGE,
+                    f"The PDF has {n_pages} pages; the limit is {settings.max_pdf_pages}",
+                )
             pages = len(load_pdf(tmp_path))
             chunks = index_pdf(tmp_path, store=store)  # replaces old chunks only when there are new ones
         except PdfReadError as err:
@@ -90,7 +99,7 @@ def get_document_file(doc_id: str, settings: SettingsDep) -> FileResponse:
     return FileResponse(path, media_type="application/pdf", filename=path.name, content_disposition_type="inline")
 
 
-@router.post("/{doc_id}/summary", response_model=SummaryResponse)
+@router.post("/{doc_id}/summary", response_model=SummaryResponse, dependencies=[Depends(limit_asks)])
 def summarize_document(doc_id: str, settings: SettingsDep, llm: SummaryLlmDep) -> SummaryResponse:
     """Summarize a whole document: overview + key points with pages. Costs one LLM call (POST, not GET)."""
     path = settings.upload_dir / Path(doc_id).name

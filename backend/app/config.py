@@ -33,10 +33,15 @@ class Settings(BaseSettings):
     retrieval_k: int = Field(4, ge=1, le=20)  # each chunk = input tokens = money
     summary_max_chars: int = Field(60_000, ge=1_000, le=400_000)  # whole-document summaries: ~15k tokens max
     max_upload_mb: int = Field(10, ge=1, le=50)
+    max_pdf_pages: int = Field(300, ge=1, le=5000)  # parsing + embedding thousands of pages would hog the CPU
     upload_dir: Path = Path("data/uploads")
 
     # API
     cors_origins: str = "http://localhost:5173"  # comma-separated
+    # Abuse protection: requests per client IP per minute (questions + summaries cost an LLM call each)
+    asks_per_minute: int = Field(10, ge=1, le=1000)
+    uploads_per_minute: int = Field(5, ge=1, le=1000)
+    app_version: str = "dev"  # set to the deployed commit SHA in production; shown by /health
     # Demo: file names visitors can't delete or overwrite, e.g. the sample manual (comma-separated)
     protected_documents: str = ""
 

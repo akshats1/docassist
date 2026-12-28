@@ -14,7 +14,8 @@ WORKDIR /app/backend
 
 # 4. Dependencies first: this slow layer is reused until requirements.txt changes
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip install --no-cache-dir --upgrade "setuptools>=84.1.0"  # base image ships an old one (pip-audit)
 
 # 5. Run as a non-root user that owns the data volume and the model folder
 RUN useradd --create-home appuser \
@@ -31,7 +32,10 @@ COPY --chown=appuser app ./app
 
 # 8. Listen on all interfaces so other containers / the host can reach it; one worker (Chroma is
 #    a local on-disk DB, and the t3.small has 2 GB RAM). No --reload in production.
+#    --forwarded-allow-ips: trust X-Forwarded-For only from the Docker network (nginx), so request.client is the
+#    real visitor (for rate limits and logs) and a visitor can't fake it. --no-access-log: the app logs JSON itself.
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=2s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4)"
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", \
+     "--forwarded-allow-ips", "172.16.0.0/12", "--no-access-log"]

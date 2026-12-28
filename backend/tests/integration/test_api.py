@@ -1,6 +1,8 @@
 """HTTP-level tests: status codes, JSON shapes and error cases for /health, /documents and /chat."""
 
 import json
+import logging
+import re
 from collections.abc import Callable
 from pathlib import Path
 
@@ -340,3 +342,77 @@ def test_chat_stream_reports_model_errors_as_an_event(client: TestClient, sample
 
     assert r.status_code == 200  # the stream had started
     assert sse_events(r.text)[-1] == ("error", {"detail": "The AI service is busy, please try again"})
+
+
+# --- security and reliability -------------------------------------------------
+
+
+def test_questions_are_rate_limited_per_client(
+    client: TestClient, sample_pdf: Path, use_fake_llm: Callable, test_settings: Settings
+) -> None:
+    upload(client, sample_pdf)
+    use_fake_llm("They go to quarantine.", [1])
+    app.dependency_overrides[get_settings] = lambda: test_settings.model_copy(update={"asks_per_minute": 2})
+    ask = {"question": "What happens to rejected lots?"}
+
+    codes = [client.post(f"{API}/chat", json=ask).status_code for _ in range(3)]
+
+    assert codes == [200, 200, 429]
+    r = client.post(f"{API}/chat", json=ask)
+    assert r.json() == {"detail": "Too many requests. Please wait a minute and try again."}
+    assert 1 <= int(r.headers["retry-after"]) <= 61
+
+
+def test_uploads_are_rate_limited_per_client(client: TestClient, sample_pdf: Path, test_settings: Settings) -> None:
+    app.dependency_overrides[get_settings] = lambda: test_settings.model_copy(update={"uploads_per_minute": 1})
+
+    assert upload(client, sample_pdf).status_code == 201
+    assert upload(client, sample_pdf).status_code == 429
+
+
+def test_pdf_with_too_many_pages_is_rejected(client: TestClient, tmp_path: Path, test_settings: Settings) -> None:
+    app.dependency_overrides[get_settings] = lambda: test_settings.model_copy(update={"max_pdf_pages": 2})
+    big = tmp_path / "long.pdf"
+    writer = PdfWriter()
+    for _ in range(3):
+        writer.add_blank_page(width=200, height=200)
+    with big.open("wb") as f:
+        writer.write(f)
+
+    r = upload(client, big)
+
+    assert r.status_code == 413
+    assert r.json() == {"detail": "The PDF has 3 pages; the limit is 2"}
+
+
+def test_requests_get_an_id_and_a_json_log_line_without_secrets(
+    client: TestClient, sample_pdf: Path, use_fake_llm: Callable, caplog: pytest.LogCaptureFixture
+) -> None:
+    upload(client, sample_pdf)
+    use_fake_llm("They go to quarantine.", [1])
+    caplog.set_level(logging.INFO, logger="docassist")
+
+    r = client.post(
+        f"{API}/chat",
+        json={"question": "my private question text"},
+        headers={"Authorization": "Basic ZGVtbzpzZWNyZXQ=", "X-Request-ID": "abc-123"},
+    )
+
+    assert r.headers["x-request-id"] == "abc-123"  # a harmless client ID is kept, so logs and reports match
+    lines = [json.loads(rec.message) for rec in caplog.records if rec.name == "docassist.access"]
+    [line] = [x for x in lines if x["path"] == "/api/v1/chat"]  # the upload before it is logged too
+    assert line["request_id"] == "abc-123"
+    assert (line["method"], line["path"], line["status"]) == ("POST", "/api/v1/chat", 200)
+    assert isinstance(line["ms"], int)
+    assert "my private question text" not in caplog.text  # no bodies in logs
+    assert "ZGVtbzpzZWNyZXQ=" not in caplog.text  # no credentials in logs
+
+
+def test_a_suspicious_request_id_is_replaced(client: TestClient) -> None:
+    r = client.get(f"{API}/health", headers={"X-Request-ID": "<script>" + "x" * 100})
+
+    assert re.fullmatch(r"[0-9a-f]{12}", r.headers["x-request-id"])  # our own ID instead
+
+
+def test_health_reports_the_deployed_version(client: TestClient) -> None:
+    assert client.get(f"{API}/health").json()["version"] == "dev"  # the commit SHA in production

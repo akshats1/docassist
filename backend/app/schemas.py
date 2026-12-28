@@ -21,6 +21,7 @@ class HealthResponse(BaseModel):
     status: str = Field(examples=["ok"])
     documents: int = Field(description="Number of indexed documents")
     llm_model: str
+    version: str = Field(description="Deployed commit SHA ('dev' locally)")
 
 
 class DocumentInfo(BaseModel):
