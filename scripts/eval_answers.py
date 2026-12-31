@@ -42,7 +42,7 @@ from langchain_core.exceptions import ModelError  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.ingest import index_pdf  # noqa: E402
 from app.llm import get_embeddings  # noqa: E402
-from app.rag import build_rag_chain, search, with_scores  # noqa: E402
+from app.rag import build_rag_chain, retrieve  # noqa: E402
 
 EVAL_SETS = ["eval_set.json", "eval_handbook.json"]
 DEFAULT_PRICES = (0.10, 0.40)  # USD per 1M input / output tokens: an assumption, not a quote
@@ -79,9 +79,9 @@ def run_set(pdf: Path, questions: list[dict], start: int, total: int, pause: flo
             client_settings=ChromaSettings(anonymized_telemetry=False),
         )
         index_pdf(pdf, store=store)
-        chain = build_rag_chain(retriever=lambda q: with_scores(search(q, store=store)))
+        chain = build_rag_chain(retriever=lambda q: retrieve(q, store=store))  # production retrieval (+ reranker)
         for i, item in enumerate(questions, start + 1):
-            pages = [d.metadata["page"] for d, _ in search(item["question"], store=store)]  # what the model will see
+            pages = [d.metadata["page"] for d in retrieve(item["question"], store=store)]  # what the model will see
             rank = next((n + 1 for n, page in enumerate(pages) if page in item["pages"]), None)
             for attempt in range(2):
                 try:
@@ -126,6 +126,7 @@ def main() -> None:
     parser.add_argument("--prices", type=float, nargs=2, default=DEFAULT_PRICES, metavar=("IN", "OUT"))
     parser.add_argument("--out", type=Path, default=REPO_ROOT / "docs" / "eval" / "answers.json")
     args = parser.parse_args()
+    args.out = args.out.resolve()  # a relative --out is relative to where you run the script
     settings = get_settings()
 
     questions = []
@@ -158,6 +159,7 @@ def main() -> None:
         ).stdout.strip(),
         "model": settings.llm_model,
         "settings": {
+            "reranker": settings.reranker_model or None,
             "chunk_size": settings.chunk_size,
             "chunk_overlap": settings.chunk_overlap,
             "retrieval_k": settings.retrieval_k,

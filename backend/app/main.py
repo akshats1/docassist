@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from app.config import get_settings
 from app.ingest import get_vectorstore
+from app.llm import get_reranker
 from app.routers import chat, documents, health
 
 API_PREFIX = "/api/v1"
@@ -35,6 +36,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Load the embedding model and open Chroma once, before the first request (takes a few seconds)."""
     get_settings()  # fail fast on bad config
     get_vectorstore()
+    get_reranker()  # the cross-encoder too, so the first question isn't slow
     yield
 
 

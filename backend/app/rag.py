@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from app.config import get_settings
 from app.ingest import get_vectorstore
-from app.llm import get_chat_model
+from app.llm import Reranker, get_chat_model, get_reranker
 
 NOT_FOUND = "I couldn't find this in the uploaded documents."
 
@@ -118,6 +118,34 @@ def with_scores(results: list[tuple[Document, float]]) -> list[Document]:
     return [Document(page_content=d.page_content, metadata={**d.metadata, "score": round(s, 3)}) for d, s in results]
 
 
+def rerank(
+    question: str, results: list[tuple[Document, float]], reranker: Reranker, k: int
+) -> list[tuple[Document, float]]:
+    """Stage 2: re-order vector-search candidates by cross-encoder relevance and keep the best k.
+
+    The cosine score stays attached (it is what the UI shows as "% match"); only the order changes.
+    """
+    scores = list(reranker.rerank(question, [doc.page_content for doc, _ in results]))
+    order = sorted(range(len(results)), key=lambda i: scores[i], reverse=True)
+    return [results[i] for i in order[:k]]
+
+
+_DEFAULT = object()
+
+
+def retrieve(
+    question: str, k: int | None = None, store: VectorStore | None = None, reranker=_DEFAULT
+) -> list[Document]:
+    """The chunks the model sees: vector search, then (if a reranker is configured) cross-encoder reranking."""
+    settings = get_settings()
+    k = k or settings.retrieval_k
+    reranker = get_reranker() if reranker is _DEFAULT else reranker
+    if reranker is None:
+        return with_scores(search(question, k, store=store))
+    candidates = search(question, max(settings.rerank_candidates, k), store=store)
+    return with_scores(rerank(question, candidates, reranker, k))
+
+
 def search(query: str, k: int | None = None, store: VectorStore | None = None) -> list[tuple[Document, float]]:
     """Return the k chunks most similar to the query, with cosine similarity (1 = same meaning)."""
     k = k or get_settings().retrieval_k
@@ -137,7 +165,7 @@ def build_rag_chain(
     Both default to the real ones (Gemini, Chroma); tests inject fakes so no API key is needed.
     """
     structured_llm = llm or get_chat_model().with_structured_output(LlmAnswer)
-    retrieve = retriever or (lambda question: with_scores(search(question, k)))
+    retrieve_chunks = retriever or (lambda question: retrieve(question, k))
 
     def generate(inputs: dict) -> RagAnswer:
         docs, question = inputs["docs"], inputs["question"]
@@ -146,7 +174,9 @@ def build_rag_chain(
         sources = build_sources(docs, result.used_chunks) if found else []
         return RagAnswer(answer=result.answer, sources=sources, found=found)
 
-    return RunnableParallel(docs=RunnableLambda(retrieve), question=RunnablePassthrough()) | RunnableLambda(generate)
+    return RunnableParallel(docs=RunnableLambda(retrieve_chunks), question=RunnablePassthrough()) | RunnableLambda(
+        generate
+    )
 
 
 def main() -> None:

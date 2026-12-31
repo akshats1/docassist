@@ -1,9 +1,11 @@
 """Builds the models the app uses: the chat model (Gemini, Anthropic or OpenAI) and the embeddings (fastembed)."""
 
 import importlib
+from collections.abc import Iterable
 from functools import lru_cache
 from pathlib import Path
 from types import ModuleType
+from typing import Protocol
 
 from fastembed import TextEmbedding
 from langchain_core.embeddings import Embeddings
@@ -94,3 +96,20 @@ def get_embeddings() -> Embeddings:
     """Return the embedding model, loaded once per process (loading takes a few seconds)."""
     settings = get_settings()
     return FastEmbedEmbeddings(settings.embedding_model, settings.fastembed_cache_dir)
+
+
+class Reranker(Protocol):
+    """A cross-encoder: scores how relevant each document is to the query (higher = more relevant)."""
+
+    def rerank(self, query: str, documents: list[str]) -> Iterable[float]: ...
+
+
+@lru_cache
+def get_reranker() -> Reranker | None:
+    """The cross-encoder for RERANKER_MODEL (ONNX on CPU, loaded once), or None when reranking is off."""
+    settings = get_settings()
+    if not settings.reranker_model:
+        return None
+    from fastembed.rerank.cross_encoder import TextCrossEncoder
+
+    return TextCrossEncoder(settings.reranker_model, cache_dir=str(settings.fastembed_cache_dir))

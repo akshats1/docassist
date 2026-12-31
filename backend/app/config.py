@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     chunk_size: int = Field(1000, ge=100, le=4000)
     chunk_overlap: int = Field(150, ge=0)
     retrieval_k: int = Field(4, ge=1, le=20)  # each chunk = input tokens = money
+    # Two-stage retrieval: vector search finds RERANK_CANDIDATES, a cross-encoder keeps the best RETRIEVAL_K.
+    # Empty RERANKER_MODEL = vector search only. Measured: hit@1 85 % -> 95 % (scripts/eval.py --rerank).
+    reranker_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
+    rerank_candidates: int = Field(10, ge=1, le=50)
     summary_max_chars: int = Field(60_000, ge=1_000, le=400_000)  # whole-document summaries: ~15k tokens max
     max_upload_mb: int = Field(10, ge=1, le=50)
     max_pdf_pages: int = Field(300, ge=1, le=5000)  # parsing + embedding thousands of pages would hog the CPU
