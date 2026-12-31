@@ -36,10 +36,140 @@ from**, so every answer can be checked in one click — and when the documents d
   finger-sized targets.
 - **Safe to share.** Upload checks (size limit while reading, `%PDF-` content check, sanitised names), a
   protected sample document, a demo login, HTTPS.
-- **Offline tests.** 72 backend tests run in seconds with a fake LLM and fake embeddings — no API key, no cost.
-- **Measured quality.** 49 evaluation questions (10 unanswerable): retrieval hit@1 85 %, hit@3 97 %, MRR 0.91;
-  answers: 10/10 unanswerable questions refused, 37/39 answerable answered, 0 hallucinations
-  ([baseline](docs/eval/baseline.md)). Chunking ideas are measured before they ship.
+- **Offline tests.** 76 backend tests run in seconds with a fake LLM and fake embeddings — no API key, no cost.
+- **Measured quality.** 49 evaluation questions (10 unanswerable). With two-stage retrieval (vector search +
+  a small CPU cross-encoder reranker): hit@1 95 %, hit@3 100 %, MRR 0.97 (from 85 % / 97 % / 0.91); 39/39 answerable
+  questions answered, 10/10 unanswerable refused, 0 hallucinations ([baseline](docs/eval/baseline.md),
+  [reranking](docs/eval/reranking.md)). Ideas are measured before they ship (see [Design decisions](#design-decisions)).
+
+| Dark mode | Phone |
+|---|---|
+| <img src="docs/images/summary-dark.png" width="520" alt="A whole-document summary with page chips, in dark mode"> | <img src="docs/images/mobile.png" width="250" alt="An answer with page citations on a phone"> |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    user(["Browser"]) -- "HTTPS" --> caddy
+    subgraph ec2["AWS EC2 t3.small · Docker Compose"]
+        caddy["Caddy<br/>TLS + demo login"] --> nginx["nginx<br/>React build"]
+        nginx -- "/api/*" --> api["FastAPI<br/>LangChain RAG"]
+        api --> emb["fastembed<br/>embeddings + reranker"]
+        api --> chroma[("Chroma + PDFs<br/>Docker volume")]
+    end
+    api -- "question +<br/>top-4 chunks" --> gemini["Google<br/>Gemini API"]
+```
+
+The browser only ever talks to Caddy (ports 80/443). Embeddings run locally on the server's CPU, so only the
+final question and its 4 retrieved chunks — or, for a summary, one document — are sent to the LLM.
+
+## How it works
+
+**Indexing a PDF**
+
+```mermaid
+flowchart LR
+    A["PDF"] --> B["Text per page<br/>pypdf"] --> C["Chunks<br/>1000 chars, 150 overlap"] --> D["Embeddings<br/>fastembed, 384 dims"] --> E[("Chroma")]
+```
+
+**Answering a question**
+
+```mermaid
+flowchart LR
+    Q["Question"] --> R["Top-4 chunks<br/>by meaning"] --> P["Numbered context<br/>+ rules"] --> L["Gemini"] --> S["Answer +<br/>chunk numbers"] --> T["Code adds<br/>page citations"]
+```
+
+1. **Ingest:** each PDF page becomes text with metadata `{document, page}`, is split into overlapping
+   chunks, embedded locally, and stored in Chroma (cosine distance).
+2. **Retrieve:** the question is embedded and the 4 most similar chunks are fetched — by meaning, so
+   "rejected lots" finds the section titled "Nonconforming material".
+3. **Generate:** the chunks are numbered `[1]..[4]` in the prompt. Gemini must answer only from them and
+   return the numbers of the chunks it used, or a fixed refusal sentence.
+4. **Cite:** the code (not the model) turns chunk numbers into `{document, page, snippet}` from the stored
+   metadata, so a page number can't be invented. Invalid numbers are ignored; refusals get no sources.
+5. **Summarize** (separate path): "explain this PDF" has nothing specific to search for, so the whole text is
+   sent with `[Page N]` markers; key points citing pages that don't exist are dropped.
+
+## Design decisions
+
+| Decision | Why | Alternative |
+|---|---|---|
+| Citations built from metadata, not generated | Models can invent page numbers; metadata can't | Ask the model to write citations |
+| Two paths: RAG for questions, whole text for summaries | Top-k chunks can't summarize a document; small PDFs fit in context | RAG only; map-reduce summaries for very large PDFs |
+| Local embeddings (fastembed, ONNX, CPU) | Free, no rate limits on ingest, 65 MB model | Provider embedding API |
+| Chroma, persisted to disk | Zero setup, fine for thousands of chunks | FAISS, pgvector |
+| `LLM_PROVIDER` = google / anthropic / openai | Switching providers is configuration (`LLM_PROVIDER`, `LLM_MODEL`, that provider's key); the Anthropic/OpenAI packages are an optional install (+53 MB), so the default image stays Gemini-only | A hard-coded client; installing every SDK in every image |
+| Fakes injected in tests (`dependency_overrides`) | Tests check *our* code and run offline in CI | Calling the real API in tests |
+| Sync `def` endpoints | LLM/embedding calls block; FastAPI runs them in a thread pool | `async def` + blocking call (freezes the event loop) |
+| One EC2 instance + Docker Compose | Cheapest setup that is still reproducible (same images as CI) | ECS/Fargate, Kubernetes (k3s) |
+| Caddy for HTTPS | Certificates issued and renewed automatically; a 20-line config | nginx + certbot + a cron job |
+| Deploy by commit SHA | The server runs exactly what CI tested; rollback = redeploy an older SHA | A moving `latest` tag |
+| Rerank the top 10 with a small cross-encoder (MiniLM-L-6, ONNX, CPU) | Measured: hit@1 85 % → 95 %, fixed the only retrieval miss; +~300 ms CPU and +92 MB image, no extra LLM tokens; larger or other rerankers were no better | Vector search only; an API reranker (cost, another key) |
+| Strip running headers/footers; no contextual chunk headers | Measured on both eval sets: neither changed retrieval reliably; cleaning still gives cleaner quotes and fewer tokens, so only it ships | Ship techniques because they sound good |
+| Streaming via SSE, citations at the end | Users see words immediately; the model writes "USED: 1, 3" last and code turns it into citations | Stream JSON (can't show half-written structured output) |
+
+## Run with Docker
+
+```bash
+cp .env.example .env              # then set GOOGLE_API_KEY=...
+docker compose up --build -d      # UI: http://localhost:8080   API docs: http://localhost:8080/docs
+docker compose down               # stop (data stays in the docassist-data volume; `down -v` deletes it)
+```
+
+Two containers: **nginx** serves the React build and forwards `/api/` to the **backend** over the compose
+network (one origin, so no CORS). The backend image has the embedding model baked in and runs as a non-root
+user; the API key is passed at run time from `.env`, never built into an image. The frontend image is ~50 MB
+(multi-stage: Node builds, nginx serves).
+
+## Run locally (without Docker)
+
+Requirements: Python 3.11, Node 20+, a free Gemini API key from [Google AI Studio](https://aistudio.google.com/).
+
+```bash
+# 1. config
+cp .env.example .env              # then set GOOGLE_API_KEY=...
+
+# 2. backend
+cd backend
+python3.11 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+uvicorn app.main:app --reload     # API docs: http://localhost:8000/docs
+
+# 3. frontend (second terminal)
+cd frontend
+cp .env.example .env
+npm install
+npm run dev                       # UI: http://localhost:5173
+```
+
+The free Gemini tier may use prompts for training — only upload public, non-confidential PDFs.
+
+To use Anthropic or OpenAI instead: set `LLM_PROVIDER`, `LLM_MODEL` and that provider's API key in `.env`.
+`requirements-dev.txt` already includes their packages; for Docker, build the backend with
+`--build-arg EXTRA_PROVIDERS=true`.
+
+## Tests and quality
+
+```bash
+cd backend && source .venv/bin/activate
+pytest -q                         # 76 tests, offline (fake LLM + fake embeddings)
+ruff check . && ruff format --check .
+cd .. && backend/.venv/bin/python scripts/eval.py   # retrieval eval (hit@k, MRR, ranks), no LLM calls
+backend/.venv/bin/python scripts/eval.py --rerank      # compare reranker models
+backend/.venv/bin/python scripts/eval_answers.py      # answer eval: refusals, latency, tokens (calls the LLM)
+```
+
+## Deployment
+
+```mermaid
+flowchart LR
+    pr["Pull request"] --> ci["CI<br/>ruff · pytest · build"]
+    ci -- "on main" --> ghcr[("GHCR<br/>images by SHA")]
+    ghcr --> deploy["Deploy<br/>SSH + deploy key"]
+    deploy --> server["EC2<br/>deploy.sh &lt;sha&gt;"]
+    server --> smoke["Smoke test<br/>/health"]
+```
+
 - **Every PR** runs ruff, the 40 tests and the frontend build; `main` is protected, so nothing merges red.
 - **On merge**, CI pushes both images to GHCR tagged with the commit SHA; the Deploy workflow then SSHes into
   EC2 and runs `deploy.sh <sha>`: pull, restart what changed, wait until healthy, remove old images.
@@ -80,9 +210,8 @@ alert, and the instance is stopped when not demoing.
 ## Limitations and next steps
 
 - Scanned PDFs (images of pages) are rejected — they would need OCR. The embedding model is English-only.
-- Each question sees only the 4 best-matching chunks, so retrieval can miss: on the handbook, "how fast must a
-  supplier contain a problem?" loses to the similar *customer* containment rule. Next: a reranker, hybrid
-  (keyword + vector) search, and running the eval in CI.
+- Each question sees the 4 best chunks after reranking, so questions that need facts from many pages can still get
+  partial answers. Next: hybrid (keyword + vector) search, and running the eval in CI.
 - The chat has no memory between questions ("and what about…?"); summaries cover up to ~60k characters.
 - The demo shares one document space between visitors; there are no user accounts yet.
 - Also planned: streaming answers, LLM-as-judge evaluation of groundedness, guardrails, and agent tools.

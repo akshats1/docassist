@@ -13,7 +13,7 @@ from langchain_core.runnables import RunnableLambda
 from pypdf import PdfWriter
 
 from app.config import Settings, get_settings
-from app.dependencies import get_rag_chain, get_stream_llm, get_summary_llm
+from app.dependencies import get_rag_chain, get_reranker_dep, get_stream_llm, get_summary_llm
 from app.main import app
 from app.rag import NOT_FOUND
 
@@ -457,3 +457,20 @@ def test_normal_answer_keeps_its_sources_on_both_paths(
     for body in (chat, stream):
         assert body["found"] is True
         assert len(body["sources"]) == 1
+
+
+def test_chat_stream_cites_the_chunk_the_reranker_put_first(
+    client: TestClient, sample_pdf: Path, use_fake_stream: Callable
+) -> None:
+    upload(client, sample_pdf)
+
+    class PreferPage5:  # a fake cross-encoder that ranks the only chunk mentioning PPM (page 5) first
+        def rerank(self, query: str, documents: list[str]) -> list[float]:
+            return [1.0 if "ppm" in d.lower() else 0.0 for d in documents]
+
+    app.dependency_overrides[get_reranker_dep] = lambda: PreferPage5()
+    use_fake_stream("Quality counts for half.\nUSED: 1")  # chunk 1 = whatever retrieval ranked first
+
+    _, done = sse_events(client.post(f"{API}/chat/stream", json={"question": "anything at all"}).text)[-1]
+
+    assert [s["page"] for s in done["sources"]] == [5]

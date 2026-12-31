@@ -14,7 +14,7 @@ from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 
 from app.config import Settings, get_settings
-from app.dependencies import get_rag_chain, get_store, get_stream_llm, get_summary_llm
+from app.dependencies import get_rag_chain, get_reranker_dep, get_store, get_stream_llm, get_summary_llm
 from app.limits import ASK_LIMITS, UPLOAD_LIMITS
 from app.main import app
 from app.rag import LlmAnswer, build_rag_chain
@@ -44,6 +44,7 @@ def client(fake_store: Chroma, test_settings: Settings) -> Iterator[TestClient]:
     app.dependency_overrides[get_rag_chain] = lambda: RunnableLambda(_no_real_llm)
     app.dependency_overrides[get_summary_llm] = lambda: RunnableLambda(_no_real_llm)
     app.dependency_overrides[get_stream_llm] = lambda: RunnableLambda(_no_real_llm)
+    app.dependency_overrides[get_reranker_dep] = lambda: None  # tests never download the reranker model
     yield TestClient(app)
     app.dependency_overrides.clear()  # don't leak fakes into other tests
 

@@ -10,8 +10,8 @@ from langchain_core.runnables import Runnable
 
 from app.config import Settings, get_settings
 from app.ingest import get_vectorstore
-from app.llm import get_chat_model
-from app.rag import build_rag_chain, search, with_scores
+from app.llm import Reranker, get_chat_model, get_reranker
+from app.rag import build_rag_chain, retrieve
 from app.summary import LlmSummary
 
 
@@ -35,9 +35,16 @@ def get_stream_llm() -> Runnable:
     return get_chat_model()
 
 
-def get_retriever(store: Annotated[Chroma, Depends(get_store)]) -> Callable[[str], list[Document]]:
-    """question -> top-k chunks with their similarity scores (uses the overridable store in tests)."""
-    return lambda question: with_scores(search(question, store=store))
+def get_reranker_dep() -> Reranker | None:
+    """The cross-encoder (or None). Tests override this, so they never load the real model."""
+    return get_reranker()
+
+
+def get_retriever(
+    store: Annotated[Chroma, Depends(get_store)], reranker: Annotated[Reranker | None, Depends(get_reranker_dep)]
+) -> Callable[[str], list[Document]]:
+    """question -> the chunks the model sees: vector search + reranking, with similarity scores."""
+    return lambda question: retrieve(question, store=store, reranker=reranker)
 
 
 # Reusable annotated types, e.g. `def endpoint(store: StoreDep)`

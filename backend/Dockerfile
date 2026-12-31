@@ -28,7 +28,8 @@ USER appuser
 
 # 6. Bake the embedding model (65 MB) into the image: no Hugging Face download at runtime
 ENV FASTEMBED_CACHE_DIR=/app/models
-RUN python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5', cache_dir='/app/models')"
+RUN python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5', cache_dir='/app/models')" \
+    && python -c "from fastembed.rerank.cross_encoder import TextCrossEncoder as R; R('Xenova/ms-marco-MiniLM-L-6-v2', cache_dir='/app/models')"
 
 # 7. App code last: changes most often, so only this cheap layer rebuilds on code edits
 COPY --chown=appuser app ./app
